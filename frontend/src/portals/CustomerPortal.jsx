@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -12,9 +12,42 @@ import {
   Sparkles,
 } from "lucide-react";
 import { availabilityService, bookingService, branchService, sportService } from "../services/platformApi.js";
-import { formatCurrency, formatDate, formatTime, localDate } from "../domain/business.js";
+import { formatCurrency, formatDate, formatTime, localDate, MAX_BOOKING_DURATION_MINUTES } from "../domain/business.js";
 import { EmptyState, FormField, LoadingRows, Modal, PageHeading, StatusBadge } from "../components/ui.jsx";
+import SlideCommit from "../components/SlideCommit.jsx";
+import PixelCard from "../components/PixelCard.jsx";
 import { usePortalData } from "../components/usePortalData.js";
+
+const facilityPhotos = {
+  football: {
+    src: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/20220924_Soccer_match_artificial_turf_field_Bethany_Lutheran_College_Mankato_Minnesota.jpg/960px-20220924_Soccer_match_artificial_turf_field_Bethany_Lutheran_College_Mankato_Minnesota.jpg",
+    alt: "Players in a football match on an artificial turf pitch",
+    author: "Bethany Lutheran College",
+    license: "CC BY-SA 4.0",
+    page: "https://commons.wikimedia.org/wiki/File:20220924_Soccer_match_artificial_turf_field_Bethany_Lutheran_College_Mankato_Minnesota.jpg",
+  },
+  cricket: {
+    src: "https://upload.wikimedia.org/wikipedia/commons/e/e8/Ashes_Test_Match_at_Lord%27s_Cricket_Ground_-_geograph.org.uk_-_7528666.jpg",
+    alt: "A live cricket match at Lord's Cricket Ground",
+    author: "Jonathan Clitheroe",
+    license: "CC BY-SA 2.0",
+    page: "https://commons.wikimedia.org/wiki/File:Ashes_Test_Match_at_Lord%27s_Cricket_Ground_-_geograph.org.uk_-_7528666.jpg",
+  },
+  tennis: {
+    src: "https://upload.wikimedia.org/wikipedia/commons/f/f4/Doubles_match_on_outside_court_at_Wimbledon_1988_-_geograph.org.uk_-_2473163.jpg",
+    alt: "A doubles tennis match on an outdoor court at Wimbledon",
+    author: "Barry Shimmon",
+    license: "CC BY-SA 2.0",
+    page: "https://commons.wikimedia.org/wiki/File:Doubles_match_on_outside_court_at_Wimbledon_1988_-_geograph.org.uk_-_2473163.jpg",
+  },
+  badminton: {
+    src: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Badminton_Asian_Games_2018_-_Individual_Event_Day_3.jpg/960px-Badminton_Asian_Games_2018_-_Individual_Event_Day_3.jpg",
+    alt: "A badminton doubles match in an indoor arena",
+    author: "Griff88",
+    license: "CC BY-SA 4.0",
+    page: "https://commons.wikimedia.org/wiki/File:Badminton_Asian_Games_2018_-_Individual_Event_Day_3.jpg",
+  },
+};
 
 function useCustomerData(pathname, date, branchId, sportId) {
   const loader = useCallback(async () => {
@@ -34,6 +67,36 @@ function SportGlyph({ sportId }) {
   return <span className={`sport-glyph-large sport-${sportId}`}>{glyph}</span>;
 }
 
+function formatDuration(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  if (hours && remainingMinutes) return `${hours} hr ${remainingMinutes} min`;
+  if (hours) return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+  return `${minutes} min`;
+}
+
+function getDurationPlans(item, selectedSlot) {
+  const { slots } = item;
+  const firstSlotIndex = slots.findIndex((slot) => slot.start === selectedSlot.start);
+  const slotMinutes = item.facility.slotMinutes;
+  const maximumSlots = Math.floor(MAX_BOOKING_DURATION_MINUTES / slotMinutes);
+  const plans = [];
+  let expectedStart = selectedSlot.start;
+  for (let index = 0; index < maximumSlots; index += 1) {
+    const slot = slots[firstSlotIndex + index];
+    if (!slot || slot.start !== expectedStart) break;
+    expectedStart = slot.end;
+    plans.push({
+      durationMinutes: (index + 1) * slotMinutes,
+      end: slot.end,
+      amount: selectedSlot.amount * (index + 1),
+      currency: selectedSlot.currency,
+      slotCount: index + 1,
+    });
+  }
+  return plans;
+}
+
 function CustomerHeader({ user, pathname, navigate, onRoleChange, demoMode }) {
   return (
     <header className="customer-header">
@@ -42,23 +105,25 @@ function CustomerHeader({ user, pathname, navigate, onRoleChange, demoMode }) {
         <button className={pathname === "/" ? "active" : ""} onClick={() => navigate("/")}>Find a court</button>
         <button className={pathname === "/my-bookings" ? "active" : ""} onClick={() => navigate("/my-bookings")}>My bookings</button>
       </nav>
-      <div className="customer-header-right">
+      <div className={`customer-header-right${demoMode ? " customer-header-demo" : ""}`}>
         <div className="customer-user"><span className="customer-avatar">{user.avatar}</span><span><strong>Hi, {user.name.split(" ")[0]}</strong><small>Player account</small></span></div>
         {demoMode && <label className="role-picker role-picker-compact customer-role"><span className="sr-only">Switch demo role</span><select aria-label="Switch demo role" value={user.role} onChange={(event) => onRoleChange(event.target.value)}><option value="customer">Customer</option><option value="staff">Branch staff</option><option value="admin">Administrator</option></select><ChevronDown size={14} /></label>}
       </div>
     </header>
   );
 }
-
 function FacilityCard({ item, onChoose }) {
   const { facility, branch, sport, slots } = item;
   const firstSlots = slots.slice(0, 3);
+  const photo = facilityPhotos[facility.sportId] || facilityPhotos.football;
   return (
     <article className="customer-facility-card">
       <div className={`customer-facility-art sport-${facility.sportId}`}>
+        <img className="facility-photo" src={photo.src} alt={photo.alt} loading="lazy" decoding="async" />
+        <span className="facility-photo-shade" />
         <div className="art-topline"><span className="facility-sport-pill">{sport?.name}</span><span className="open-label"><i /> {slots.length} open slots</span></div>
-        <SportGlyph sportId={facility.sportId} />
-        <div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" />
+        <div className="facility-photo-caption"><SportGlyph sportId={facility.sportId} /><span><small>PLAYFIELD COLLECTION</small><strong>{branch?.city || "Local courts"}</strong></span></div>
+        <a className="photo-credit" href={photo.page} target="_blank" rel="noreferrer" aria-label={`Photo by ${photo.author}, licensed ${photo.license}`} onClick={(event) => event.stopPropagation()}>{photo.author} · {photo.license}</a>
       </div>
       <div className="customer-facility-info">
         <div className="facility-location"><MapPin size={13} /> {branch?.name} <span>·</span> {branch?.city}</div>
@@ -81,20 +146,42 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
   const [selected, setSelected] = useState(null);
   const [ticket, setTicket] = useState(null);
   const [saving, setSaving] = useState(false);
+  const checkoutFormRef = useRef(null);
+  const completionTimer = useRef(null);
   const { data, loading, error, refresh } = useCustomerData(pathname, date, branchId, sportId);
 
   const upcoming = useMemo(() => (data?.bookings || []).filter((booking) => ["pending", "confirmed", "checked_in"].includes(booking.status)).sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart)), [data]);
   const past = useMemo(() => (data?.bookings || []).filter((booking) => ["completed", "cancelled", "no_show"].includes(booking.status)).sort((a, b) => b.scheduledStart.localeCompare(a.scheduledStart)), [data]);
 
+  function tiltSnapshot(event) {
+    if (event.pointerType === "touch" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width;
+    const y = (event.clientY - bounds.top) / bounds.height;
+    event.currentTarget.style.setProperty("--snapshot-tilt-x", `${(0.5 - y) * 7}deg`);
+    event.currentTarget.style.setProperty("--snapshot-tilt-y", `${(x - 0.5) * 8}deg`);
+    event.currentTarget.style.setProperty("--snapshot-light-x", `${x * 100}%`);
+    event.currentTarget.style.setProperty("--snapshot-light-y", `${y * 100}%`);
+  }
+
+  function resetSnapshotTilt(event) {
+    event.currentTarget.style.setProperty("--snapshot-tilt-x", "0deg");
+    event.currentTarget.style.setProperty("--snapshot-tilt-y", "0deg");
+    event.currentTarget.style.setProperty("--snapshot-light-x", "50%");
+    event.currentTarget.style.setProperty("--snapshot-light-y", "50%");
+  }
+
   async function chooseSlot(item, slot) {
+    window.clearTimeout(completionTimer.current);
     setSaving(true);
     try {
       const response = await availabilityService.createHold({
         facilityId: item.facility.id,
         date,
         start: slot.start,
+        durationMinutes: item.facility.slotMinutes,
       });
-      setSelected({ ...item, slot, holdId: response.data.id });
+      setSelected({ ...item, slot, holdId: response.data.id, durationMinutes: item.facility.slotMinutes });
       setTicket(null);
       setModal("checkout");
       refresh();
@@ -106,8 +193,36 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
     }
   }
 
+  async function chooseDuration(plan) {
+    if (!selected || plan.durationMinutes === selected.durationMinutes || saving) return;
+    setSaving(true);
+    try {
+      const response = await availabilityService.createHold({
+        facilityId: selected.facility.id,
+        date,
+        start: selected.slot.start,
+        durationMinutes: plan.durationMinutes,
+        replaceHoldId: selected.holdId,
+      });
+      setSelected((current) => current ? {
+        ...current,
+        holdId: response.data.id,
+        durationMinutes: plan.durationMinutes,
+      } : current);
+      refresh();
+    } catch (holdError) {
+      notify(holdError.message, "error");
+      refresh();
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function closeDialog() {
-    const holdId = modal === "checkout" ? selected?.holdId : null;
+    if (saving) return;
+    window.clearTimeout(completionTimer.current);
+    completionTimer.current = null;
+    const holdId = modal === "checkout" && !ticket ? selected?.holdId : null;
     setModal(null);
     if (holdId) {
       try {
@@ -119,33 +234,58 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
     }
   }
 
-  async function completeBooking(event) {
-    event.preventDefault();
-    if (!selected) return;
+  async function completeBooking() {
+    const formElement = checkoutFormRef.current;
+    if (!selected || !formElement) throw new Error("Checkout is no longer available. Please select a slot again.");
+    if (!formElement.reportValidity()) throw new Error("Please complete the required player details.");
+    const phoneField = formElement.elements.namedItem("customerPhone");
+    const phone = phoneField?.value || "";
+    if (phone.replace(/\D/g, "").length < 8) {
+      phoneField?.setCustomValidity("Enter a phone number with at least 8 digits.");
+      formElement.reportValidity();
+      phoneField?.setCustomValidity("");
+      throw new Error("Please enter a phone number with at least 8 digits.");
+    }
     setSaving(true);
-    const form = new FormData(event.currentTarget);
     try {
+      const form = new FormData(formElement);
       const response = await bookingService.create({
         facilityId: selected.facility.id,
         date,
         start: selected.slot.start,
+        durationMinutes: selected.durationMinutes,
         holdId: selected.holdId,
         customerName: form.get("customerName"),
         customerEmail: form.get("customerEmail"),
         customerPhone: form.get("customerPhone"),
       });
       setTicket(response.data);
-      setModal("ticket");
       refresh();
-      notify("Booking confirmed. Your digital pass is ready.");
-    } catch (bookingError) {
-      notify(bookingError.message, "error");
+      notify("Mock booking confirmed. Your digital pass is ready.");
+      return response.data;
     } finally {
       setSaving(false);
     }
   }
 
+  function showTicketAfterConfirmation() {
+    window.clearTimeout(completionTimer.current);
+    completionTimer.current = window.setTimeout(() => {
+      setModal((current) => current === "checkout" ? "ticket" : current);
+      completionTimer.current = null;
+    }, 900);
+  }
+
+  function reportCheckoutError(reason) {
+    notify(reason instanceof Error ? reason.message : "The test booking could not be completed. Please try again.", "error");
+  }
+
+  useEffect(() => () => window.clearTimeout(completionTimer.current), []);
+
   const activeTab = pathname === "/my-bookings";
+  const openSpaces = data?.availability.filter((item) => item.slots.length > 0).length ?? "—";
+  const durationPlans = selected ? getDurationPlans(selected, selected.slot) : [];
+  const selectedPlan = durationPlans.find((plan) => plan.durationMinutes === selected?.durationMinutes);
   return (
     <div className="customer-site">
       <CustomerHeader user={user} pathname={pathname} navigate={navigate} onRoleChange={onRoleChange} demoMode={demoMode} />
@@ -165,9 +305,45 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
         ) : (
           <>
             <section className="customer-hero">
-              <div className="hero-copy"><span className="hero-kicker"><Sparkles size={14} /> YOUR NEXT GAME STARTS HERE</span><h1>Make room<br />for <em>play.</em></h1><p>Find your court. Bring your people.<br />We'll take care of the rest.</p><div className="hero-trust"><span><Check size={14} /> Instant confirmation</span><span><Check size={14} /> No booking fees</span></div></div>
-              <div className="hero-art" aria-hidden="true"><div className="hero-sun" /><div className="hero-court"><span className="court-line court-center" /><span className="court-line court-box-left" /><span className="court-line court-box-right" /><span className="court-circle" /></div><span className="hero-ball">◉</span><span className="hero-caption">BENGALURU · BUILT FOR GAME DAY</span></div>
-              <div className="hero-bottom-line"><span>01 — GET OUTSIDE</span><span>GOOD GAMES HAPPEN HERE <ArrowDownIcon /></span></div>
+              <div className="hero-copy">
+                <span className="hero-kicker"><Sparkles size={14} /> PLAYFIELD SPORTS CLUBS · BENGALURU</span>
+                <h1>Make time<br />for <em>the good game.</em></h1>
+                <p>Find a court worth showing up for.<br />The rest is just play.</p>
+                <div className="hero-trust"><span><Check size={14} /> Instant confirmation</span><span><Check size={14} /> Simple, secure checkout</span></div>
+                <button className="hero-cta" onClick={() => document.querySelector(".discovery-section")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Explore courts <ArrowRight size={16} /></button>
+              </div>
+              <aside
+                className="hero-snapshot"
+                aria-label="Playfield availability overview"
+                onPointerMove={tiltSnapshot}
+                onPointerLeave={resetSnapshotTilt}
+                onPointerCancel={resetSnapshotTilt}
+              >
+                <div className="hero-snapshot-heading"><span>THE LOCAL GAME BOARD</span><span>PLAYFIELD · 01</span></div>
+                <div className="hero-snapshot-feature">
+                  <strong>{openSpaces}</strong>
+                  <span>courts with<br />openings</span>
+                  <div className="hero-pitch-scene" aria-hidden="true">
+                    <span className="hero-pitch-orbit" />
+                    <div className="hero-pitch-platform">
+                      <div className="hero-pitch-base" />
+                      <div className="hero-pitch-surface">
+                        <span className="hero-pitch-center" />
+                        <span className="hero-pitch-box hero-pitch-box-left" />
+                        <span className="hero-pitch-box hero-pitch-box-right" />
+                      </div>
+                    </div>
+                    <span className="hero-pitch-ball" />
+                  </div>
+                </div>
+                <div className="hero-snapshot-divider" />
+                <div className="hero-snapshot-details">
+                  <div><strong>{data?.sports.length ?? "—"}</strong><span>sports to play</span></div>
+                  <div><strong>{data?.branches.length ?? "—"}</strong><span>neighbourhood clubs</span></div>
+                </div>
+                <div className="hero-snapshot-footer"><span className="hero-snapshot-dot" /> Find a time that works for you <MapPin size={14} /></div>
+              </aside>
+              <div className="hero-bottom-line"><span>GOOD GAMES HAPPEN HERE</span><span>MADE FOR YOUR NEXT GAME</span></div>
             </section>
             <section className="discovery-section">
               <div className="discovery-heading"><div><p className="eyebrow">THE PLAYFIELD COLLECTION</p><h2>Find your kind of game.</h2><p>Hand-picked courts, a few taps away.</p></div><div className="discovery-count"><strong>{data?.availability?.length ?? "—"}</strong><small>spaces to play</small></div></div>
@@ -190,10 +366,61 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
       <footer className="customer-footer"><span className="customer-brand footer-brand"><span className="brand-symbol">P</span><span>playfield<small>SPORTS CLUBS</small></span></span><span>Local courts. Better weekends.</span><span>© {new Date().getFullYear()} Playfield Sports · Prototype</span></footer>
 
       {modal === "checkout" && selected && (
-        <Modal title="One last thing." description="Review your slot, then confirm with a simulated test payment." onClose={closeDialog} wide>
-          <form className="checkout-layout" onSubmit={completeBooking}>
-            <div className="checkout-summary"><div className={`checkout-art sport-${selected.facility.sportId}`}><SportGlyph sportId={selected.facility.sportId} /></div><span className="eyebrow">{selected.sport?.name} · {selected.branch?.city}</span><h3>{selected.facility.name}</h3><p><MapPin size={14} /> {selected.branch?.name}</p><p><CalendarDays size={14} /> {formatDate(date, { weekday: "long", day: "numeric", month: "long" })}</p><p><Clock3 size={14} /> {selected.slot.start} – {selected.slot.end}</p><div className="checkout-line"><span>One hour court booking</span><strong>{formatCurrency(selected.slot.amount)}</strong></div><div className="checkout-total"><span>Total</span><strong>{formatCurrency(selected.slot.amount)}</strong></div></div>
-            <div className="checkout-form"><p className="eyebrow">PLAYER DETAILS</p><FormField label="Name"><input name="customerName" defaultValue={user.name} required /></FormField><FormField label="Email"><input name="customerEmail" type="email" defaultValue={user.email} required /></FormField><FormField label="Phone"><input name="customerPhone" defaultValue="+91 " required minLength={8} /></FormField><div className="mock-payment-note"><ShieldCheck size={16} /><span><strong>DEVELOPMENT MOCK PAYMENT</strong><small>This confirms a test booking only. No card is charged and no payment credentials are collected.</small></span></div><button className="button button-primary checkout-confirm" disabled={saving}>{saving ? "Confirming…" : `Confirm & pay ${formatCurrency(selected.slot.amount)}`}</button><small className="checkout-terms">By continuing, you agree to the facility's demo booking policy.</small></div>
+        <Modal title="One last thing." description="Choose your game plan, then confirm with a simulated test payment." onClose={closeDialog} wide>
+          <form className="checkout-layout" ref={checkoutFormRef} onSubmit={(event) => event.preventDefault()}>
+            <div className="checkout-summary"><div className={`checkout-art sport-${selected.facility.sportId}`}><SportGlyph sportId={selected.facility.sportId} /></div><span className="eyebrow">{selected.sport?.name} · {selected.branch?.city}</span><h3>{selected.facility.name}</h3><p><MapPin size={14} /> {selected.branch?.name}</p><p><CalendarDays size={14} /> {formatDate(date, { weekday: "long", day: "numeric", month: "long" })}</p><p><Clock3 size={14} /> {selected.slot.start} – {selectedPlan?.end || selected.slot.end}</p><div className="checkout-line"><span>{selectedPlan ? formatDuration(selectedPlan.durationMinutes) : "Selected duration"}</span><strong>{formatCurrency(selectedPlan?.amount ?? selected.slot.amount, selectedPlan?.currency ?? selected.slot.currency)}</strong></div><div className="checkout-total"><span>Total</span><strong>{formatCurrency(selectedPlan?.amount ?? selected.slot.amount, selectedPlan?.currency ?? selected.slot.currency)}</strong></div></div>
+            <div className="checkout-form">
+              <section className="duration-plan-section" aria-label="Choose a booking duration">
+                <div className="duration-plan-heading"><span className="eyebrow">YOUR GAME PLAN</span><small>Up to 3 hours · start-time rate · consecutive availability</small></div>
+                <div className="duration-plan-grid" role="radiogroup" aria-label="Booking duration">
+                  {durationPlans.map((plan) => {
+                    const isSelected = plan.durationMinutes === selected.durationMinutes;
+                    return (
+                      <PixelCard
+                        key={plan.durationMinutes}
+                        className={`duration-card${isSelected ? " duration-card-selected" : ""}`}
+                        theme="light"
+                        colors={["#dce8c5", "#c5d4ad", "#e7dcc1"]}
+                        glowColor="#b6c997"
+                        gap={7}
+                        pixelSize={2}
+                        speed={24}
+                        revealDuration={500}
+                        spotlight={0.35}
+                        glow={0.3}
+                        opacity={0.55}
+                        fade={0.25}
+                        trigger="hover"
+                        clickPulse={false}
+                        intro={false}
+                        noFocus
+                        radius={13}
+                      >
+                        <button
+                          type="button"
+                          className="duration-plan-option"
+                          role="radio"
+                          aria-checked={isSelected}
+                          disabled={saving}
+                          onClick={() => chooseDuration(plan)}
+                        >
+                          <span className="duration-plan-top"><Clock3 size={15} /><strong>{formatDuration(plan.durationMinutes)}</strong></span>
+                          <span className="duration-plan-price">{formatCurrency(plan.amount, plan.currency)}</span>
+                          <span className="duration-plan-caption">{plan.slotCount} consecutive {plan.slotCount === 1 ? "slot" : "slots"}</span>
+                        </button>
+                      </PixelCard>
+                    );
+                  })}
+                </div>
+                {!durationPlans.length && <p className="duration-plan-empty">No consecutive duration plans are available for this start time.</p>}
+              </section>
+              <p className="eyebrow">PLAYER DETAILS</p>
+              <FormField label="Name"><input name="customerName" defaultValue={user.name} required /></FormField>
+              <FormField label="Email"><input name="customerEmail" type="email" defaultValue={user.email} required /></FormField>
+              <FormField label="Phone"><input name="customerPhone" defaultValue="+91 " required minLength={8} /></FormField>
+              <div className="mock-payment-note"><ShieldCheck size={16} /><span><strong>DEVELOPMENT MOCK PAYMENT</strong><small>This confirms a test booking only. No card is charged and no payment credentials are collected.</small></span></div>
+              <div className="checkout-slide-region"><SlideCommit className="checkout-slide-control" label="Slide to confirm test booking" doneLabel="Confirmed" errorLabel="Please try again" trackColor="#e8e7dc" handleColor="#244b38" successColor="#c6d1a6" dangerColor="#c96459" width={280} height={56} radius={28} disabled={saving || !selectedPlan} onConfirm={completeBooking} onDone={showTicketAfterConfirmation} onError={reportCheckoutError} /><small className="checkout-terms">This demo does not charge a payment method.</small></div>
+            </div>
           </form>
         </Modal>
       )}
@@ -211,8 +438,4 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
       )}
     </div>
   );
-}
-
-function ArrowDownIcon() {
-  return <ArrowUpRight size={14} />;
 }

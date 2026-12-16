@@ -374,20 +374,22 @@ paths:
   /availability/holds:
     post:
       tags: [Discovery, Bookings]
-      summary: Temporarily hold an available customer slot
-      description: Customer only. Atomically recheck availability and create a five-minute hold. A hold is not a confirmed booking and must expire automatically.
+      summary: Temporarily hold an available customer duration
+      description: Customer only. Atomically recheck all consecutive slots and create a five-minute hold, up to three hours. When extending a hold, replaceHoldId must identify the caller's existing hold at the same facility, date and start; replacement must be atomic.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [facilityId, date, start]
+              required: [facilityId, date, start, durationMinutes]
               properties:
                 facilityId: { type: string }
                 date: { type: string, format: date }
                 start: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
-            example: { facilityId: fac-turf-01, date: "2026-12-17", start: "18:00" }
+                durationMinutes: { type: integer, minimum: 15, maximum: 180, description: Must be a multiple of the facility slotMinutes. }
+                replaceHoldId: { type: string, description: Existing caller-owned hold to atomically replace when changing duration. }
+            example: { facilityId: fac-turf-01, date: "2026-12-17", start: "18:00", durationMinutes: 120 }
       responses:
         "201":
           description: Temporary hold created
@@ -463,8 +465,8 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
     post:
       tags: [Bookings]
-      summary: Reserve an available slot for the current customer
-      description: The server must atomically validate and consume the caller's slot hold. Mock payment status is distinct from booking status.
+      summary: Reserve an available duration for the current customer
+      description: The server must atomically validate and consume the caller's hold for the exact duration. durationMinutes must be a multiple of facility.slotMinutes, include only consecutive bookable slots and be no greater than 180. The amount is the selected start slot's effective quote multiplied by the number of slots. Mock payment status is distinct from booking status.
       parameters:
         - in: header
           name: Idempotency-Key
@@ -476,11 +478,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [facilityId, date, start]
+              required: [facilityId, date, start, durationMinutes]
               properties:
                 facilityId: { type: string }
                 date: { type: string, format: date }
                 start: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+                durationMinutes: { type: integer, minimum: 15, maximum: 180, description: Must be a multiple of the facility slotMinutes. }
                 holdId: { type: string }
                 customerName: { type: string }
                 customerEmail: { type: string, format: email }
@@ -489,6 +492,8 @@ paths:
               facilityId: fac-turf-01
               date: "2026-12-17"
               start: "18:00"
+              durationMinutes: 120
+              holdId: hold_77
               customerName: Priya Menon
               customerEmail: priya@example.test
               customerPhone: "+91 98450 23110"
@@ -521,18 +526,19 @@ paths:
                     sportId: football
                     date: "2026-12-17"
                     scheduledStart: "2026-12-17T18:00:00+05:30"
-                    scheduledEnd: "2026-12-17T19:00:00+05:30"
+                    scheduledEnd: "2026-12-17T20:00:00+05:30"
+                    durationMinutes: 120
                     actualStart: null
                     actualEnd: null
                     status: confirmed
                     paymentStatus: paid
-                    amount: 2530
+                    amount: 5060
                     currency: INR
                     source: online
                   payment:
                     id: pay_a90f
                     bookingId: bk_a90f
-                    amount: 2530
+                    amount: 5060
                     currency: INR
                     status: paid
                     provider: mock
@@ -1294,7 +1300,7 @@ components:
         currency: { type: string }
     AvailabilityHold:
       type: object
-      required: [id, facilityId, branchId, userId, date, startAt, endAt, expiresAt]
+      required: [id, facilityId, branchId, userId, date, startAt, endAt, durationMinutes, amount, currency, expiresAt]
       properties:
         id: { type: string }
         facilityId: { type: string }
@@ -1304,6 +1310,9 @@ components:
         start: { type: string }
         startAt: { type: string, format: date-time }
         endAt: { type: string, format: date-time }
+        durationMinutes: { type: integer, minimum: 15, maximum: 180 }
+        amount: { type: integer, minimum: 0, description: Selected start slot quote multiplied by the number of slots held. }
+        currency: { type: string }
         expiresAt: { type: string, format: date-time }
     AvailabilityFacility:
       type: object
@@ -1334,7 +1343,7 @@ components:
       enum: [pending, paid, partially_refunded, refunded, failed]
     Booking:
       type: object
-      required: [id, reference, customerId, facilityId, branchId, sportId, date, scheduledStart, scheduledEnd, status, paymentStatus, amount, currency, source]
+      required: [id, reference, customerId, facilityId, branchId, sportId, date, scheduledStart, scheduledEnd, durationMinutes, status, paymentStatus, amount, currency, source]
       properties:
         id: { type: string }
         reference: { type: string }
@@ -1345,6 +1354,7 @@ components:
         date: { type: string, format: date }
         scheduledStart: { type: string, format: date-time }
         scheduledEnd: { type: string, format: date-time }
+        durationMinutes: { type: integer, minimum: 15 }
         actualStart: { type: [string, "null"], format: date-time }
         actualEnd: { type: [string, "null"], format: date-time }
         status: { $ref: "#/components/schemas/BookingStatus" }

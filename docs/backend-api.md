@@ -3,7 +3,11 @@
 The frontend contract is defined in [openapi.yaml](./openapi.yaml) (OpenAPI
 3.1). Implement its routes under `/api/v1` and preserve the JSON envelope
 shapes. The current Express server is the original task-board example; it is
-not the Playfield API and has intentionally not been modified.
+not the Playfield API and has intentionally not been modified. The separate
+FastAPI foundation in `backend/` currently exposes account authentication and
+profile routes using JWTs, not these business routes or the cookie-session
+contract; it is not directly compatible without backend work or an agreed
+adapter change.
 
 ## Conventions and security
 
@@ -80,13 +84,22 @@ For a requested local date and facility:
 6. Resolve the effective pricing rule for the slot and return its quote.
 
 The availability endpoint is informational. `POST /availability/holds` must
-recheck availability and create a short-lived hold atomically. The prototype
-uses a five-minute hold; production should choose and configure its own TTL.
-Creating a booking with `holdId` must verify ownership, expiry and slot
-association, then atomically consume the hold and create the booking/payment
-records. A database exclusion constraint, transaction/lock, or equivalent is
-needed to prevent concurrent double-booking. Expired holds must cease to block
-slots even if cleanup has not yet deleted them.
+recheck every consecutive slot in `durationMinutes` and create a short-lived
+hold atomically. Durations must be multiples of the facility's `slotMinutes`
+and may not exceed three hours. If `replaceHoldId` is supplied, verify that it
+belongs to the caller and matches the same facility, date and start, then
+replace it atomically; this lets a customer change duration without releasing
+their original reservation window first. The prototype uses a five-minute
+hold; production should choose and configure its own TTL.
+
+Creating a booking with `holdId` must verify ownership, expiry, slot, duration
+and facility association, then atomically consume the hold and create the
+booking/payment records. The booking's scheduled end is the end of the held
+range, and its immutable amount is the effective quote for the selected start
+slot multiplied by the number of consecutive slots. A database exclusion
+constraint, transaction/lock, or equivalent is needed to prevent concurrent
+double-booking. Expired holds must cease to block slots even if cleanup has not
+yet deleted them.
 
 ## Money and payment boundary
 
@@ -126,7 +139,7 @@ The live adapter currently calls:
 
 ## Request / response examples
 
-### Find slots and hold one
+### Find slots and hold a duration
 
 ```http
 GET /api/v1/availability?date=2026-12-17&branchId=br-koramangala&sportId=football
@@ -139,7 +152,10 @@ Cookie: playfield_session=...
     "facility": { "id": "fac-turf-01", "name": "The Foundry · Pitch 01", "hourlyRate": 2200 },
     "branch": { "id": "br-koramangala", "name": "Koramangala Sports Hub", "timezone": "Asia/Kolkata" },
     "sport": { "id": "football", "name": "Football" },
-    "slots": [{ "start": "18:00", "end": "19:00", "amount": 2530, "currency": "INR" }]
+    "slots": [
+      { "start": "18:00", "end": "19:00", "amount": 2530, "currency": "INR" },
+      { "start": "19:00", "end": "20:00", "amount": 2530, "currency": "INR" }
+    ]
   }],
   "meta": { "requestId": "req_101", "generatedAt": "2026-12-16T08:30:00Z" }
 }
@@ -150,7 +166,7 @@ POST /api/v1/availability/holds
 Content-Type: application/json
 Cookie: playfield_session=...
 
-{"facilityId":"fac-turf-01","date":"2026-12-17","start":"18:00"}
+{"facilityId":"fac-turf-01","date":"2026-12-17","start":"18:00","durationMinutes":120}
 ```
 
 ```json
@@ -163,7 +179,10 @@ Cookie: playfield_session=...
     "date": "2026-12-17",
     "start": "18:00",
     "startAt": "2026-12-17T18:00:00+05:30",
-    "endAt": "2026-12-17T19:00:00+05:30",
+    "endAt": "2026-12-17T20:00:00+05:30",
+    "durationMinutes": 120,
+    "amount": 5060,
+    "currency": "INR",
     "expiresAt": "2026-12-16T08:35:00Z"
   },
   "meta": { "requestId": "req_102", "generatedAt": "2026-12-16T08:30:00Z" }
@@ -178,12 +197,13 @@ Idempotency-Key: hold_77
 Content-Type: application/json
 Cookie: playfield_session=...
 
-{"facilityId":"fac-turf-01","date":"2026-12-17","start":"18:00","holdId":"hold_77"}
+{"facilityId":"fac-turf-01","date":"2026-12-17","start":"18:00","durationMinutes":120,"holdId":"hold_77"}
 ```
 
 `201` returns `{ data: { booking, payment, customer, facility }, meta }`.
-The booking includes immutable `scheduledStart`, `scheduledEnd`, `amount`,
-`currency`, independent `status` and `paymentStatus`, and `source: "online"`.
+The booking includes immutable `scheduledStart`, `scheduledEnd`,
+`durationMinutes`, `amount`, `currency`, independent `status` and
+`paymentStatus`, and `source: "online"`.
 If another booking, a maintenance block, or an expired/mismatched hold makes
 the slot invalid, respond `409` with a stable code such as `SLOT_UNAVAILABLE`
 or `HOLD_EXPIRED`.

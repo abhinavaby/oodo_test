@@ -176,7 +176,7 @@ function OperationsShell({ user, pathname, navigate, onRoleChange, notify, child
           <div className="breadcrumbs"><span>{user.role === ROLES.ADMIN ? "Company" : "Operations"}</span><span>/</span><strong>{activeTitle}</strong></div>
           <div className="topbar-tools">
             {user.role === ROLES.STAFF && <span className="branch-presence"><i /> {user.branchIds.length} assigned locations</span>}
-            <span className="environment-pill"><i /> MOCK DATA</span>
+            <span className={`environment-pill${demoMode ? "" : " environment-pill-live"}`}><i /> {demoMode ? "MOCK DATA" : "LIVE API"}</span>
             <NotificationButton notify={notify} />
             {demoMode && <RolePicker user={user} onChange={onRoleChange} compact />}
           </div>
@@ -231,7 +231,7 @@ export default function App() {
         if (active) setUser(response.data);
       })
       .catch((error) => {
-        if (active) setSessionError(error.message);
+        if (active && error.status !== 401) setSessionError(error.message);
       })
       .finally(() => {
         if (active) setSessionLoading(false);
