@@ -1,321 +1,317 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ArrowUpRight,
+  Activity,
+  BarChart3,
   Bell,
+  CalendarDays,
   ChevronDown,
   CircleHelp,
-  Command,
-  Inbox,
-  LayoutGrid,
-  ListTodo,
-  MessageSquareText,
-  Plus,
-  Search,
-  Send,
-  Sparkles,
+  ClipboardList,
+  CreditCard,
+  LayoutDashboard,
+  MapPin,
+  Settings2,
+  ShieldCheck,
   Users,
+  Wrench,
 } from "lucide-react";
+import AdminPortal from "./portals/AdminPortal.jsx";
+import CustomerPortal from "./portals/CustomerPortal.jsx";
+import StaffPortal from "./portals/StaffPortal.jsx";
+import { authService, getApiMode, notificationService } from "./services/platformApi.js";
+import { PORTAL_PATHS, ROLE_LABELS, ROLES } from "./domain/business.js";
+import { FormField, StatusBadge } from "./components/ui.jsx";
 
-const columns = [
-  { id: "todo", title: "To do", color: "gray" },
-  { id: "in-progress", title: "In progress", color: "blue" },
-  { id: "review", title: "In review", color: "orange" },
-  { id: "done", title: "Done", color: "green" },
-];
+const navigation = {
+  [ROLES.ADMIN]: [
+    { label: "Overview", path: "/admin/dashboard", icon: LayoutDashboard },
+    { label: "Bookings", path: "/admin/bookings", icon: CalendarDays },
+    { label: "Facilities", path: "/admin/facilities", icon: Activity },
+    { label: "Branches", path: "/admin/branches", icon: MapPin },
+    { label: "People", path: "/admin/people", icon: Users },
+    { label: "Payments", path: "/admin/finance", icon: CreditCard },
+    { label: "Analytics", path: "/admin/analytics", icon: BarChart3 },
+    { label: "Activity log", path: "/admin/activity", icon: ClipboardList },
+    { label: "Settings", path: "/admin/settings", icon: Settings2 },
+  ],
+  [ROLES.STAFF]: [
+    { label: "Today's schedule", path: "/staff/today", icon: CalendarDays },
+    { label: "Court status", path: "/staff/courts", icon: MapPin },
+    { label: "Live sessions", path: "/staff/sessions", icon: Activity },
+    { label: "Maintenance", path: "/staff/maintenance", icon: Wrench },
+    { label: "Customers", path: "/staff/customers", icon: Users },
+  ],
+};
 
-const initialTasks = [
-  {
-    id: "task-1",
-    title: "Map out the onboarding flow",
-    description: "Outline the first-run experience for new workspaces.",
-    status: "todo",
-    priority: "High",
-    label: "Product",
-    assignees: ["MC", "JL"],
-  },
-  {
-    id: "task-2",
-    title: "Create a component library",
-    description: "Buttons, inputs, and the building blocks we use everywhere.",
-    status: "todo",
-    priority: "Medium",
-    label: "Design",
-    assignees: ["AK"],
-  },
-  {
-    id: "task-3",
-    title: "Set up project analytics",
-    description: "Decide what to track and add the first dashboard events.",
-    status: "in-progress",
-    priority: "Medium",
-    label: "Engineering",
-    assignees: ["JL"],
-  },
-  {
-    id: "task-4",
-    title: "Review dashboard wireframes",
-    description: "Share feedback on the latest workspace overview.",
-    status: "review",
-    priority: "Low",
-    label: "Design",
-    assignees: ["MC"],
-  },
-  {
-    id: "task-5",
-    title: "Write project kickoff notes",
-    description: "Capture goals, milestones, and open questions.",
-    status: "done",
-    priority: "Low",
-    label: "Product",
-    assignees: ["AK", "MC"],
-  },
-];
+const pageTitles = {
+  "/admin/dashboard": "Business overview",
+  "/admin/bookings": "Bookings",
+  "/admin/facilities": "Facilities",
+  "/admin/branches": "Branches",
+  "/admin/people": "People",
+  "/admin/finance": "Payments",
+  "/admin/analytics": "Analytics",
+  "/admin/activity": "Activity log",
+  "/admin/settings": "Business settings",
+  "/staff/today": "Today's schedule",
+  "/staff/courts": "Court status",
+  "/staff/sessions": "Live sessions",
+  "/staff/maintenance": "Maintenance",
+  "/staff/customers": "Customers",
+};
 
-const avatarColors = ["lavender", "peach", "mint"];
+function usePathname() {
+  const [pathname, setPathname] = useState(window.location.pathname);
+  useEffect(() => {
+    const onPopState = () => setPathname(window.location.pathname);
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+  const navigate = useCallback((path, replace = false) => {
+    if (path !== window.location.pathname) {
+      window.history[replace ? "replaceState" : "pushState"]({}, "", path);
+    }
+    setPathname(path);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+  return [pathname, navigate];
+}
 
-function AvatarStack({ people }) {
+function NotificationButton({ notify }) {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState([]);
+  const unread = items.filter((item) => !item.read).length;
+
+  async function toggle() {
+    if (!open) {
+      try {
+        const response = await notificationService.list();
+        setItems(response.data);
+      } catch (error) {
+        notify(error.message, "error");
+      }
+    }
+    setOpen((value) => !value);
+  }
+
+  async function markRead(item) {
+    try {
+      const response = await notificationService.markRead(item.id);
+      setItems((current) => current.map((notification) => notification.id === item.id ? response.data : notification));
+    } catch (error) {
+      notify(error.message, "error");
+    }
+  }
+
   return (
-    <div className="avatar-stack" aria-label={`Assigned to ${people.join(", ")}`}>
-      {people.map((person, index) => (
-        <span className={`avatar ${avatarColors[index % avatarColors.length]}`} key={person}>
-          {person}
-        </span>
-      ))}
+    <div className="notification-wrap">
+      <button className="icon-button notification-button" aria-label="Notifications" onClick={toggle}>
+        <Bell size={18} />
+        {unread > 0 && <span className="notification-count">{unread}</span>}
+      </button>
+      {open && (
+        <div className="notification-popover">
+          <div className="popover-heading"><strong>Notifications</strong><span>{unread} new</span></div>
+          {items.length === 0 && <p className="popover-empty">You're all caught up.</p>}
+          {items.map((item) => (
+            <button key={item.id} className={`notification-item${item.read ? " is-read" : ""}`} onClick={() => markRead(item)}>
+              <span className="notification-mark" />
+              <span><strong>{item.title}</strong><small>{item.body}</small></span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-function TaskCard({ task, onMove }) {
-  const columnIndex = columns.findIndex((column) => column.id === task.status);
+function RolePicker({ user, onChange, compact = false }) {
   return (
-    <article className="task-card">
-      <div className="task-card-top">
-        <span className={`task-label ${task.label.toLowerCase()}`}>{task.label}</span>
-        <button
-          className="icon-button card-menu"
-          aria-label={`Move ${task.title} to next column`}
-          title="Move to next column"
-          onClick={() => onMove(task, columns[(columnIndex + 1) % columns.length].id)}
-        >
-          <ArrowUpRight size={16} />
+    <label className={`role-picker${compact ? " role-picker-compact" : ""}`}>
+      {!compact && <span>DEMO AS</span>}
+      <select aria-label="Switch demo role" value={user.role} onChange={(event) => onChange(event.target.value)}>
+        {Object.values(ROLES).map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+      </select>
+      <ChevronDown size={14} />
+    </label>
+  );
+}
+
+function OperationsShell({ user, pathname, navigate, onRoleChange, notify, children, demoMode }) {
+  const links = navigation[user.role] || [];
+  const activeTitle = pageTitles[pathname] || links[0]?.label || "";
+
+  return (
+    <div className="operations-shell">
+      <aside className="operations-sidebar">
+        <button className="product-brand" onClick={() => navigate(PORTAL_PATHS[user.role])} aria-label="Playfield home">
+          <span className="brand-symbol">P</span>
+          <span>playfield<small>SPORTS CLUBS</small></span>
         </button>
-      </div>
-      <h3>{task.title}</h3>
-      <p className="task-description">{task.description}</p>
-      <div className="task-card-bottom">
-        <span className={`priority ${task.priority.toLowerCase()}`}>
-          <span className="priority-dot" />
-          {task.priority}
-        </span>
-        <AvatarStack people={task.assignees || []} />
-      </div>
-    </article>
+        <div className="workspace-card">
+          <span className="workspace-logo">PF</span>
+          <span><strong>Playfield Sports</strong><small>Company workspace</small></span>
+          <ChevronDown size={15} />
+        </div>
+        <div className="sidebar-label">{user.role === ROLES.ADMIN ? "MANAGE" : "YOUR BRANCH"}</div>
+        <nav className="operations-nav" aria-label={`${ROLE_LABELS[user.role]} navigation`}>
+          {links.map(({ label, path, icon: Icon }) => (
+            <button key={path} className={`nav-item${pathname === path ? " active" : ""}`} onClick={() => navigate(path)}>
+              <Icon size={17} /><span>{label}</span>
+              {path === "/staff/today" && <span className="nav-live-dot" />}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-foot">
+          <div className="help-note"><CircleHelp size={16} /><span>Need a hand?<small>Visit the operations guide</small></span></div>
+          <div className="current-user">
+            <span className="user-avatar">{user.avatar}</span>
+            <span><strong>{user.name}</strong><small>{ROLE_LABELS[user.role]}</small></span>
+            <ShieldCheck size={15} />
+          </div>
+        </div>
+      </aside>
+      <section className="operations-main">
+        <header className="operations-topbar">
+          <div className="breadcrumbs"><span>{user.role === ROLES.ADMIN ? "Company" : "Operations"}</span><span>/</span><strong>{activeTitle}</strong></div>
+          <div className="topbar-tools">
+            {user.role === ROLES.STAFF && <span className="branch-presence"><i /> {user.branchIds.length} assigned locations</span>}
+            <span className="environment-pill"><i /> MOCK DATA</span>
+            <NotificationButton notify={notify} />
+            {demoMode && <RolePicker user={user} onChange={onRoleChange} compact />}
+          </div>
+        </header>
+        <main className="portal-content">{children}</main>
+      </section>
+    </div>
+  );
+}
+
+function AuthScreen({ onLogin, error, loading }) {
+  return (
+    <main className="auth-screen">
+      <form className="auth-card" onSubmit={(event) => {
+        event.preventDefault();
+        const values = new FormData(event.currentTarget);
+        onLogin({ email: values.get("email"), password: values.get("password") });
+      }}>
+        <div className="auth-brand"><span className="brand-symbol">P</span><span>playfield<small>SPORTS CLUBS</small></span></div>
+        <p className="eyebrow">WELCOME BACK</p>
+        <h1>Sign in to Playfield.</h1>
+        <p className="auth-description">Use your organization account to manage bookings and facilities.</p>
+        {error && <div className="auth-error" role="alert">{error}</div>}
+        <FormField label="Work email"><input name="email" type="email" autoComplete="username" required placeholder="you@company.com" /></FormField>
+        <FormField label="Password"><input name="password" type="password" autoComplete="current-password" required /></FormField>
+        <button className="button button-primary auth-submit" disabled={loading}>{loading ? "Signing in…" : "Sign in"}</button>
+        <small className="auth-footnote">Account roles and branch access are supplied by the backend.</small>
+      </form>
+    </main>
   );
 }
 
 export default function App() {
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [newTaskTitle, setNewTaskTitle] = useState("");
-  const [prompt, setPrompt] = useState("");
-  const [aiReply, setAiReply] = useState("");
-  const [aiLoading, setAiLoading] = useState(false);
+  const [pathname, navigate] = usePathname();
+  const [user, setUser] = useState(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
+  const [sessionError, setSessionError] = useState("");
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [toastId, setToastId] = useState(0);
+  const apiMode = useMemo(() => getApiMode(), []);
 
-  async function request(path, options) {
-    const response = await fetch(path, {
-      ...options,
-      headers: { "Content-Type": "application/json", ...options?.headers },
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Something went wrong.");
-    return data;
-  }
+  const notify = useCallback((message, kind = "success") => {
+    setToast({ message, kind });
+    setToastId((id) => id + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
-    request("/api/tasks")
-      .then((data) => {
-        if (active) setTasks(data.length ? data : initialTasks);
+    authService.session()
+      .then((response) => {
+        if (active) setUser(response.data);
       })
-      .catch(() => {
-        if (active) {
-          setTasks(initialTasks);
-          setError("Could not reach the API. Showing sample tasks.");
-        }
+      .catch((error) => {
+        if (active) setSessionError(error.message);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setSessionLoading(false);
       });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, []);
 
-  async function addTask(event) {
-    event.preventDefault();
-    const title = newTaskTitle.trim();
-    if (!title) return;
-    setError("");
-    try {
-      const task = await request("/api/tasks", {
-        method: "POST",
-        body: JSON.stringify({ title }),
-      });
-      setTasks((current) => [...current, task]);
-      setNewTaskTitle("");
-    } catch (requestError) {
-      setError(requestError.message);
-    }
-  }
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(null), 4200);
+    return () => window.clearTimeout(timer);
+  }, [toast, toastId]);
 
-  async function moveTask(task, status) {
-    setError("");
-    try {
-      const updatedTask = await request(`/api/tasks/${task.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      });
-      setTasks((current) =>
-        current.map((currentTask) =>
-          currentTask.id === task.id ? updatedTask : currentTask,
-        ),
-      );
-    } catch (requestError) {
-      setError(requestError.message);
+  const changeRole = useCallback(async (role) => {
+    if (apiMode !== "mock") {
+      notify("Role switching is available in the local demo only. Sign in with an account for the correct role.");
+      return;
     }
-  }
-
-  async function askAssistant(event) {
-    event.preventDefault();
-    if (!prompt.trim()) return;
-    setAiLoading(true);
-    setAiReply("");
     try {
-      const result = await request("/api/ai/assistant", {
-        method: "POST",
-        body: JSON.stringify({ prompt }),
-      });
-      setAiReply(result.reply);
-    } catch (requestError) {
-      setAiReply(requestError.message);
+      const response = await authService.login({ role });
+      setUser(response.data);
+      setSessionError("");
+      navigate(PORTAL_PATHS[role]);
+      notify(`Demo opened as ${ROLE_LABELS[role].toLowerCase()}.`);
+    } catch (error) {
+      notify(error.message, "error");
+    }
+  }, [apiMode, navigate, notify]);
+
+  const signIn = useCallback(async (credentials) => {
+    setLoginLoading(true);
+    setSessionError("");
+    try {
+      const response = await authService.login(credentials);
+      setUser(response.data);
+      navigate(PORTAL_PATHS[response.data.role], true);
+    } catch (error) {
+      setSessionError(error.message);
     } finally {
-      setAiLoading(false);
+      setLoginLoading(false);
     }
-  }
+  }, [navigate]);
 
+  useEffect(() => {
+    if (sessionLoading || !user) return;
+    const customerPath = pathname === "/" || pathname.startsWith("/my-bookings");
+    const adminPath = pathname.startsWith("/admin");
+    const staffPath = pathname.startsWith("/staff");
+    if (user.role === ROLES.ADMIN && !adminPath) navigate(PORTAL_PATHS.admin, true);
+    if (user.role === ROLES.STAFF && !staffPath) navigate(PORTAL_PATHS.staff, true);
+    if (user.role === ROLES.CUSTOMER && !customerPath) navigate(PORTAL_PATHS.customer, true);
+  }, [pathname, sessionLoading, user, navigate]);
+
+  const portal = useMemo(() => {
+    if (!user) return null;
+    if (user.role === ROLES.CUSTOMER) {
+      return <CustomerPortal user={user} pathname={pathname} navigate={navigate} notify={notify} onRoleChange={changeRole} demoMode={apiMode === "mock"} />;
+    }
+    if (user.role === ROLES.STAFF) {
+      return (
+        <OperationsShell user={user} pathname={pathname} navigate={navigate} onRoleChange={changeRole} notify={notify} demoMode={apiMode === "mock"}>
+          <StaffPortal user={user} pathname={pathname} navigate={navigate} notify={notify} />
+        </OperationsShell>
+      );
+    }
+    return (
+      <OperationsShell user={user} pathname={pathname} navigate={navigate} onRoleChange={changeRole} notify={notify} demoMode={apiMode === "mock"}>
+        <AdminPortal user={user} pathname={pathname} navigate={navigate} notify={notify} />
+      </OperationsShell>
+    );
+  }, [user, pathname, navigate, notify, changeRole, apiMode]);
+
+  if (sessionLoading) return <div className="app-loading"><span className="loading-mark">P</span><p>Opening Playfield…</p></div>;
+  if (!user && apiMode === "live") return <AuthScreen onLogin={signIn} error={sessionError} loading={loginLoading} />;
+  if (sessionError) return <main className="fatal-error"><h1>Couldn't open the demo</h1><p>{sessionError}</p><button className="button button-primary" onClick={() => window.location.reload()}>Reload demo</button></main>;
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <a className="brand" href="#" aria-label="Taskboard home">
-          <span className="brand-mark"><LayoutGrid size={18} /></span>
-          <span>taskboard</span>
-          <ChevronDown size={15} className="brand-chevron" />
-        </a>
-
-        <button className="workspace-switcher">
-          <span className="workspace-avatar">S</span>
-          <span className="workspace-name">Studio North<small>Free workspace</small></span>
-          <ChevronDown size={15} />
-        </button>
-
-        <div className="sidebar-search">
-          <Search size={16} />
-          <span>Search</span>
-          <kbd><Command size={11} /> K</kbd>
-        </div>
-
-        <div className="nav-section">
-          <p className="section-label">WORKSPACE</p>
-          <a className="nav-link" href="#"><Inbox size={17} /> Inbox <span className="nav-count">3</span></a>
-          <a className="nav-link active" href="#"><LayoutGrid size={17} /> My board</a>
-          <a className="nav-link" href="#"><ListTodo size={17} /> My tasks</a>
-          <a className="nav-link" href="#"><Users size={17} /> Members</a>
-        </div>
-
-        <div className="sidebar-projects">
-          <div className="project-heading"><p className="section-label">YOUR PROJECTS</p><button className="icon-button" aria-label="Add project"><Plus size={16} /></button></div>
-          <a className="project-link selected" href="#"><span className="project-dot violet" /> Website refresh</a>
-          <a className="project-link" href="#"><span className="project-dot yellow" /> Mobile app</a>
-          <a className="project-link" href="#"><span className="project-dot green" /> Brand identity</a>
-          <button className="add-project"><Plus size={15} /> Add project</button>
-        </div>
-
-        <div className="sidebar-bottom">
-          <a className="nav-link" href="#"><CircleHelp size={17} /> Help center</a>
-          <button className="profile-button">
-            <span className="avatar profile-avatar">MC</span>
-            <span className="profile-name">Morgan Chen<small>morgan@studio.co</small></span>
-            <ChevronDown size={15} />
-          </button>
-        </div>
-      </aside>
-
-      <main className="main-content">
-        <header className="topbar">
-          <div className="breadcrumbs"><span>Projects</span><span className="breadcrumb-divider">/</span><strong>Website refresh</strong></div>
-          <div className="topbar-actions">
-            <button className="icon-button" aria-label="Notifications"><Bell size={18} /><span className="notification-dot" /></button>
-            <AvatarStack people={["MC", "JL", "AK"]} />
-            <button className="share-button"><Users size={15} /> Share</button>
-          </div>
-        </header>
-
-        <div className="board-content">
-          <div className="project-title-row">
-            <div>
-              <div className="eyebrow"><span className="project-dot violet" /> PRODUCT & DESIGN</div>
-              <h1>Website refresh <button className="title-chevron" aria-label="Project options"><ChevronDown size={18} /></button></h1>
-              <p className="project-subtitle">A little structure goes a long way. Let’s make something great.</p>
-            </div>
-            <button className="view-button"><LayoutGrid size={16} /> Board view <ChevronDown size={14} /></button>
-          </div>
-
-          <div className="board-toolbar">
-            <div className="board-tabs"><button className="tab active">Board <span>5</span></button><button className="tab">Overview</button><button className="tab">Files</button></div>
-            <div className="board-filters"><button className="filter-button"><Search size={15} /> Find task</button><button className="filter-button"><Users size={15} /> Assignee</button><button className="filter-button"><span className="filter-lines">☷</span> Filter</button></div>
-          </div>
-
-          {error && <div className="notice" role="status">{error}</div>}
-          {loading && <div className="loading-message">Loading your board…</div>}
-          <section className="board" aria-label="Task board">
-            {columns.map((column) => {
-              const columnTasks = tasks.filter((task) => task.status === column.id);
-              return (
-                <div className="board-column" key={column.id}>
-                  <div className="column-heading">
-                    <div className="column-title"><span className={`status-dot ${column.color}`} />{column.title}<span className="column-count">{columnTasks.length}</span></div>
-                    <button className="icon-button" aria-label={`Add task to ${column.title}`} onClick={() => document.getElementById("new-task-title")?.focus()}><Plus size={17} /></button>
-                  </div>
-                  <div className="task-list">
-                    {columnTasks.map((task) => <TaskCard task={task} key={task.id} onMove={moveTask} />)}
-                  </div>
-                  <button className="add-task" onClick={() => document.getElementById("new-task-title")?.focus()}><Plus size={16} /> Add task</button>
-                </div>
-              );
-            })}
-          </section>
-
-          <form className="quick-add" onSubmit={addTask}>
-            <Plus size={17} />
-            <input id="new-task-title" value={newTaskTitle} onChange={(event) => setNewTaskTitle(event.target.value)} placeholder="Add a task to get things moving…" aria-label="New task title" />
-            <button type="submit" disabled={!newTaskTitle.trim()}>Add task</button>
-          </form>
-
-          <section className="assistant-card">
-            <div className="assistant-heading"><span className="assistant-icon"><Sparkles size={17} /></span><div><h2>A little help from AI</h2><p>Your local assistant is ready when you are.</p></div><span className="local-badge">LOCAL</span></div>
-            <form className="assistant-form" onSubmit={askAssistant}>
-              <MessageSquareText size={17} />
-              <input value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Ask for a hand with your project…" aria-label="Ask the local assistant" />
-              <button type="submit" disabled={!prompt.trim() || aiLoading} aria-label="Send prompt"><Send size={16} /></button>
-            </form>
-            {aiLoading && <p className="assistant-reply">Thinking…</p>}
-            {aiReply && <p className="assistant-reply">{aiReply}</p>}
-          </section>
-
-          <footer className="board-footer">Made for focused work <span>·</span> Your projects, all in one place</footer>
-        </div>
-      </main>
-    </div>
+    <>
+      {portal}
+      <div className="screen-reader-only" aria-live="polite">{apiMode === "mock" ? "Development mock data enabled" : "Connected to live API"}</div>
+      {toast && <div className={`toast toast-${toast.kind}`} role={toast.kind === "error" ? "alert" : "status"}><StatusBadge status={toast.kind === "error" ? "failed" : "succeeded"} />{toast.message}<button aria-label="Dismiss notification" onClick={() => setToast(null)}>×</button></div>}
+    </>
   );
 }
