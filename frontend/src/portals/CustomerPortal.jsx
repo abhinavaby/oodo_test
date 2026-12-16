@@ -153,6 +153,24 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
   const upcoming = useMemo(() => (data?.bookings || []).filter((booking) => ["pending", "confirmed", "checked_in"].includes(booking.status)).sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart)), [data]);
   const past = useMemo(() => (data?.bookings || []).filter((booking) => ["completed", "cancelled", "no_show"].includes(booking.status)).sort((a, b) => b.scheduledStart.localeCompare(a.scheduledStart)), [data]);
 
+  function tiltSnapshot(event) {
+    if (event.pointerType === "touch" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width;
+    const y = (event.clientY - bounds.top) / bounds.height;
+    event.currentTarget.style.setProperty("--snapshot-tilt-x", `${(0.5 - y) * 7}deg`);
+    event.currentTarget.style.setProperty("--snapshot-tilt-y", `${(x - 0.5) * 8}deg`);
+    event.currentTarget.style.setProperty("--snapshot-light-x", `${x * 100}%`);
+    event.currentTarget.style.setProperty("--snapshot-light-y", `${y * 100}%`);
+  }
+
+  function resetSnapshotTilt(event) {
+    event.currentTarget.style.setProperty("--snapshot-tilt-x", "0deg");
+    event.currentTarget.style.setProperty("--snapshot-tilt-y", "0deg");
+    event.currentTarget.style.setProperty("--snapshot-light-x", "50%");
+    event.currentTarget.style.setProperty("--snapshot-light-y", "50%");
+  }
+
   async function chooseSlot(item, slot) {
     window.clearTimeout(completionTimer.current);
     setSaving(true);
@@ -294,9 +312,30 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
                 <div className="hero-trust"><span><Check size={14} /> Instant confirmation</span><span><Check size={14} /> Simple, secure checkout</span></div>
                 <button className="hero-cta" onClick={() => document.querySelector(".discovery-section")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Explore courts <ArrowRight size={16} /></button>
               </div>
-              <aside className="hero-snapshot" aria-label="Playfield availability overview">
+              <aside
+                className="hero-snapshot"
+                aria-label="Playfield availability overview"
+                onPointerMove={tiltSnapshot}
+                onPointerLeave={resetSnapshotTilt}
+                onPointerCancel={resetSnapshotTilt}
+              >
                 <div className="hero-snapshot-heading"><span>THE LOCAL GAME BOARD</span><span>PLAYFIELD · 01</span></div>
-                <div className="hero-snapshot-feature"><strong>{openSpaces}</strong><span>courts with<br />openings</span></div>
+                <div className="hero-snapshot-feature">
+                  <strong>{openSpaces}</strong>
+                  <span>courts with<br />openings</span>
+                  <div className="hero-pitch-scene" aria-hidden="true">
+                    <span className="hero-pitch-orbit" />
+                    <div className="hero-pitch-platform">
+                      <div className="hero-pitch-base" />
+                      <div className="hero-pitch-surface">
+                        <span className="hero-pitch-center" />
+                        <span className="hero-pitch-box hero-pitch-box-left" />
+                        <span className="hero-pitch-box hero-pitch-box-right" />
+                      </div>
+                    </div>
+                    <span className="hero-pitch-ball" />
+                  </div>
+                </div>
                 <div className="hero-snapshot-divider" />
                 <div className="hero-snapshot-details">
                   <div><strong>{data?.sports.length ?? "—"}</strong><span>sports to play</span></div>

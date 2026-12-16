@@ -3,7 +3,11 @@
 The frontend contract is defined in [openapi.yaml](./openapi.yaml) (OpenAPI
 3.1). Implement its routes under `/api/v1` and preserve the JSON envelope
 shapes. The current Express server is the original task-board example; it is
-not the Playfield API and has intentionally not been modified.
+not the Playfield API and has intentionally not been modified. The separate
+FastAPI foundation in `backend/` currently exposes account authentication and
+profile routes using JWTs, not these business routes or the cookie-session
+contract; it is not directly compatible without backend work or an agreed
+adapter change.
 
 ## Conventions and security
 

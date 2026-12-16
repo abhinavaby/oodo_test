@@ -71,10 +71,13 @@ VITE_API_PROXY_TARGET=http://localhost:3001
 To connect a backend implementing the documented contract, set
 `VITE_API_MODE=live`, set `VITE_API_PROXY_TARGET` to that API's origin, and
 restart Vite. The frontend calls `/api/v1`; the current Express service is the
-original task-board sample and does not implement these routes. The separate
-backend developer should implement the API contract before enabling live mode.
-In live mode, sign-in uses the backend's email/password endpoint, the access
-token is held by the service adapter, and demo role switching is hidden.
+original task-board sample and does not implement these routes. The existing
+FastAPI foundation in `backend/` currently covers account authentication and
+profiles with JWTs, not the Playfield business routes or cookie-session
+contract; it is not directly compatible without backend work or an agreed
+adapter change. In live mode, sign-in uses the backend's email/password
+endpoint and its HttpOnly session cookie; the frontend sends credentialed
+requests and does not persist session secrets. Demo role switching is hidden.
 
 ## Prototype and security boundaries
 
