@@ -8,16 +8,13 @@ import {
   Clock3,
   Download,
   Filter,
-  Info,
   MapPin,
   MoreHorizontal,
   Pencil,
   Power,
   Plus,
   Search,
-  Settings2,
   ShieldCheck,
-  Sparkles,
   SlidersHorizontal,
   Users,
   WalletCards,
@@ -103,20 +100,20 @@ function BookingTable({ bookings, onCancel }) {
   );
 }
 
-function DashboardMetric({ label, value, note, icon: Icon, series }) {
+function DashboardMetric({ label, value, note, series }) {
   const maxValue = Math.max(1, ...series);
   const bars = series.slice(-5);
   while (bars.length < 5) bars.unshift(0);
   return (
     <article className="dashboard-metric-card">
-      <div className="dashboard-metric-heading"><span>{label}</span><Icon size={15} /></div>
+      <div className="dashboard-metric-heading"><span>{label}</span></div>
       <div className="dashboard-metric-value-row">
         <strong>{value}</strong>
         <div className="metric-sparkline" aria-hidden="true">
           {bars.map((bar, index) => <span key={index} style={{ height: `${Math.max(14, bar / maxValue * 100)}%`, opacity: index < 2 ? 0.4 : 1 }} />)}
         </div>
       </div>
-      <div className="dashboard-metric-note"><Info size={12} /><span>{note}</span></div>
+      <div className="dashboard-metric-note"><span>{note}</span></div>
     </article>
   );
 }
@@ -157,18 +154,18 @@ function Overview({ data, navigate, searchQuery = "" }) {
   const latestRevenue = data.payments.slice(0, 5).reverse().map((payment) => payment.amount);
   return (
     <div className="dashboard-home">
-      <PageHeading eyebrow={`${new Intl.DateTimeFormat("en-IN", { weekday: "long" }).format(new Date()).toUpperCase()} · OPERATIONS AT A GLANCE`} title="Good morning, Aarav." description="Here's how your facilities are performing today." actions={<button className="button button-primary" onClick={() => navigate("/admin/bookings")}><CalendarDays size={16} /> View bookings</button>} />
+      <PageHeading eyebrow={`${new Intl.DateTimeFormat("en-IN", { weekday: "long" }).format(new Date())} · Club overview`} title="Your club at a glance" description="Bookings, payments and court activity across your locations." actions={<button className="button button-primary" onClick={() => navigate("/admin/bookings")}><CalendarDays size={16} /> View bookings</button>} />
       <div className="dashboard-metrics-grid">
-        <DashboardMetric label="Bookings today" value={summary.todayBookings} note={`${summary.upcomingBookings} active & upcoming`} icon={CalendarDays} series={summary.weekly.map((point) => point.bookings)} />
-        <DashboardMetric label="Collected today" value={formatCurrency(summary.paidToday)} note="Payments recorded today" icon={WalletCards} series={latestRevenue} />
-        <DashboardMetric label="Facility utilization" value={`${summary.utilization}%`} note={`${summary.facilities} bookable facilities`} icon={ArrowUpRight} series={branchUtilization} />
-        <DashboardMetric label="Live sessions" value={summary.activeSessions} note={`${summary.branches} branches operating`} icon={Clock3} series={branchBookings} />
+        <DashboardMetric label="Bookings today" value={summary.todayBookings} note={`${summary.upcomingBookings} active and upcoming`} series={summary.weekly.map((point) => point.bookings)} />
+        <DashboardMetric label="Collected today" value={formatCurrency(summary.paidToday)} note="Payments recorded today" series={latestRevenue} />
+        <DashboardMetric label="Court utilization" value={`${summary.utilization}%`} note={`${summary.facilities} courts available`} series={branchUtilization} />
+        <DashboardMetric label="Sessions in progress" value={summary.activeSessions} note={`${summary.branches} locations operating`} series={branchBookings} />
       </div>
       <div className="dashboard-visualizations">
         <section className="panel dashboard-sales-panel">
           <div className="dashboard-panel-heading">
-            <div><p className="dashboard-label">BOOKING PULSE</p><h2>Weekly activity</h2><p>Confirmed bookings across your network</p></div>
-            <span className="dashboard-period">Last 7 days <SlidersHorizontal size={14} /></span>
+            <div><p className="dashboard-label">THIS WEEK</p><h2>Bookings by day</h2><p>Confirmed bookings across your locations</p></div>
+            <span className="dashboard-period">Last 7 days</span>
           </div>
           <div className="sales-chart" role="img" aria-label="Weekly booking activity chart">
             {summary.weekly.map((point, index) => (
@@ -182,7 +179,7 @@ function Overview({ data, navigate, searchQuery = "" }) {
           <div className="sales-chart-legend"><span><i /> Daily bookings</span><span><i className="current-day-key" /> Current day</span></div>
         </section>
         <aside className="panel dashboard-revenue-panel">
-          <div className="dashboard-panel-heading"><div><p className="dashboard-label">PAYMENT MIX</p><h2>Revenue breakdown</h2><p>Net volume by sport</p></div><WalletCards size={17} /></div>
+          <div className="dashboard-panel-heading"><div><p className="dashboard-label">REVENUE BY SPORT</p><h2>Collected payments</h2><p>Net total across completed payments</p></div></div>
           <strong className="revenue-total">{formatCurrency(totalRevenue)}</strong>
           <div className="revenue-list">
             {revenueBySport.map((sport, index) => (
@@ -193,15 +190,13 @@ function Overview({ data, navigate, searchQuery = "" }) {
             ))}
           </div>
           <div className="dashboard-insight-bar">
-            <Sparkles size={16} />
-            <span><strong>Trend insight</strong><small>{peakDay.day} is the busiest day in this 7-day sample, with {peakDay.bookings} bookings.</small></span>
-            <Settings2 size={15} />
+            <span><strong>Weekly high</strong><small>{peakDay.bookings} bookings on the busiest day</small></span>
           </div>
         </aside>
       </div>
       <section className="panel dashboard-transactions">
         <div className="dashboard-table-heading">
-          <div><p className="dashboard-label">PAYMENTS · ALL BRANCHES</p><h2>Recent transactions</h2><p>{filteredTransactions.length} matching records</p></div>
+          <div><p className="dashboard-label">RECENT ACTIVITY</p><h2>Recent payments</h2><p>{filteredTransactions.length} records</p></div>
           <button className="dashboard-secondary-button" onClick={() => navigate("/admin/finance")}>View payments <ArrowUpRight size={14} /></button>
         </div>
         {filteredTransactions.length === 0
@@ -424,7 +419,7 @@ export default function AdminPortal({ pathname, navigate, notify, dashboardSearc
         <section className="facility-grid">
           {data.facilities.map((facility) => (
             <article className={`facility-admin-card${facility.enabled ? "" : " facility-disabled"}`} key={facility.id}>
-              <div className={`facility-banner sport-${facility.sportId}`}><span className="facility-sport-pill">{facility.sport?.name}</span><span className="facility-banner-glyph">{facility.sportId === "football" ? "⚽" : facility.sportId === "cricket" ? "🏏" : facility.sportId === "tennis" ? "🎾" : "🏸"}</span></div>
+              <div className={`facility-banner sport-${facility.sportId}`}><span className="facility-sport-pill">{facility.sport?.name}</span></div>
               <div className="facility-admin-info"><div className="facility-title-line"><h2>{facility.name}</h2><span className={`online-indicator${facility.enabled ? "" : " offline"}`} title={facility.enabled ? "Bookable" : "Disabled"} /></div><p>{facility.branch?.name}</p><div className="facility-specs"><span>{facility.surface}</span><span>Up to {facility.capacity}</span><span>{facility.operatingHours.open}–{facility.operatingHours.close}</span></div>
                 <div className="facility-admin-bottom"><span><strong>{formatCurrency(facility.hourlyRate)}</strong><small>per hour · base</small></span><span className="maint-indicator"><Wrench size={13} /> {facility.maintenanceCount} maintenance</span></div>
                 <div className="facility-actions"><button className="button button-secondary button-small" onClick={() => setModal({ type: "price", facility })}>Edit pricing</button><button className="button button-secondary button-small" onClick={() => setModal({ type: "hours", facility })}>Hours & buffer</button><button className="button button-quiet button-small" onClick={() => act(() => facilityService.update(facility.id, { enabled: !facility.enabled }), facility.enabled ? "Facility removed from new search results." : "Facility is bookable again.")}>{facility.enabled ? "Disable" : "Enable"}</button></div>

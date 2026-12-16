@@ -9,7 +9,6 @@ import {
   MapPin,
   Search,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import { availabilityService, bookingService, branchService, sportService } from "../services/platformApi.js";
 import { formatCurrency, formatDate, formatTime, localDate, MAX_BOOKING_DURATION_MINUTES } from "../domain/business.js";
@@ -62,9 +61,9 @@ function useCustomerData(pathname, date, branchId, sportId) {
   return usePortalData(loader);
 }
 
-function SportGlyph({ sportId }) {
-  const glyph = sportId === "football" ? "⚽" : sportId === "cricket" ? "🏏" : sportId === "tennis" ? "🎾" : "🏸";
-  return <span className={`sport-glyph-large sport-${sportId}`}>{glyph}</span>;
+function SportName({ sportId }) {
+  const name = { football: "Football", cricket: "Cricket", tennis: "Tennis", badminton: "Badminton" }[sportId] || "Sport";
+  return <span className={`sport-name-mark sport-${sportId}`}>{name}</span>;
 }
 
 function formatDuration(minutes) {
@@ -122,7 +121,6 @@ function FacilityCard({ item, onChoose }) {
         <img className="facility-photo" src={photo.src} alt={photo.alt} loading="lazy" decoding="async" />
         <span className="facility-photo-shade" />
         <div className="art-topline"><span className="facility-sport-pill">{sport?.name}</span><span className="open-label"><i /> {slots.length} open slots</span></div>
-        <div className="facility-photo-caption"><SportGlyph sportId={facility.sportId} /><span><small>PLAYFIELD COLLECTION</small><strong>{branch?.city || "Local courts"}</strong></span></div>
         <a className="photo-credit" href={photo.page} target="_blank" rel="noreferrer" aria-label={`Photo by ${photo.author}, licensed ${photo.license}`} onClick={(event) => event.stopPropagation()}>{photo.author} · {photo.license}</a>
       </div>
       <div className="customer-facility-info">
@@ -152,24 +150,6 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
 
   const upcoming = useMemo(() => (data?.bookings || []).filter((booking) => ["pending", "confirmed", "checked_in"].includes(booking.status)).sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart)), [data]);
   const past = useMemo(() => (data?.bookings || []).filter((booking) => ["completed", "cancelled", "no_show"].includes(booking.status)).sort((a, b) => b.scheduledStart.localeCompare(a.scheduledStart)), [data]);
-
-  function tiltSnapshot(event) {
-    if (event.pointerType === "touch" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const x = (event.clientX - bounds.left) / bounds.width;
-    const y = (event.clientY - bounds.top) / bounds.height;
-    event.currentTarget.style.setProperty("--snapshot-tilt-x", `${(0.5 - y) * 7}deg`);
-    event.currentTarget.style.setProperty("--snapshot-tilt-y", `${(x - 0.5) * 8}deg`);
-    event.currentTarget.style.setProperty("--snapshot-light-x", `${x * 100}%`);
-    event.currentTarget.style.setProperty("--snapshot-light-y", `${y * 100}%`);
-  }
-
-  function resetSnapshotTilt(event) {
-    event.currentTarget.style.setProperty("--snapshot-tilt-x", "0deg");
-    event.currentTarget.style.setProperty("--snapshot-tilt-y", "0deg");
-    event.currentTarget.style.setProperty("--snapshot-light-x", "50%");
-    event.currentTarget.style.setProperty("--snapshot-light-y", "50%");
-  }
 
   async function chooseSlot(item, slot) {
     window.clearTimeout(completionTimer.current);
@@ -296,7 +276,7 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
             {loading ? <LoadingRows count={4} /> : error ? <div className="error-panel"><p>{error}</p><button className="button button-secondary" onClick={refresh}>Try again</button></div> : (
               <>
                 <section className="account-booking-section"><div className="section-title-row"><div><p className="eyebrow">UP NEXT</p><h2>Upcoming sessions <span>{upcoming.length}</span></h2></div></div>
-                  {upcoming.length ? <div className="account-bookings-grid">{upcoming.map((booking) => <article className="account-booking-card" key={booking.id}><div className="account-booking-top"><span className="booking-reference">{booking.reference}</span><StatusBadge status={booking.status} /></div><div className="account-booking-sport"><SportGlyph sportId={booking.sportId} /><span><strong>{booking.facility?.name}</strong><small>{booking.branch?.name}</small></span></div><div className="account-booking-facts"><span><CalendarDays size={15} />{formatDate(booking.date, { weekday: "short", day: "numeric", month: "short" })}</span><span><Clock3 size={15} />{formatTime(booking.scheduledStart)} – {formatTime(booking.scheduledEnd)}</span></div><div className="account-booking-bottom"><span>{formatCurrency(booking.amount, booking.currency)} <small> · {booking.paymentStatus === "paid" ? "paid" : booking.paymentStatus}</small></span><button className="text-button" onClick={() => { setTicket({ booking, facility: booking.facility, customer: booking.customer }); setModal("ticket"); }}>View pass <ArrowUpRight size={14} /></button></div></article>)}</div> : <EmptyState icon={CalendarDays} title="Nothing booked yet" description="Find a nearby court and get your next game on the calendar." action={<button className="button button-primary" onClick={() => navigate("/")}>Explore courts</button>} />}
+                  {upcoming.length ? <div className="account-bookings-grid">{upcoming.map((booking) => <article className="account-booking-card" key={booking.id}><div className="account-booking-top"><span className="booking-reference">{booking.reference}</span><StatusBadge status={booking.status} /></div><div className="account-booking-sport"><SportName sportId={booking.sportId} /><span><strong>{booking.facility?.name}</strong><small>{booking.branch?.name}</small></span></div><div className="account-booking-facts"><span><CalendarDays size={15} />{formatDate(booking.date, { weekday: "short", day: "numeric", month: "short" })}</span><span><Clock3 size={15} />{formatTime(booking.scheduledStart)} – {formatTime(booking.scheduledEnd)}</span></div><div className="account-booking-bottom"><span>{formatCurrency(booking.amount, booking.currency)} <small> · {booking.paymentStatus === "paid" ? "paid" : booking.paymentStatus}</small></span><button className="text-button" onClick={() => { setTicket({ booking, facility: booking.facility, customer: booking.customer }); setModal("ticket"); }}>View pass <ArrowUpRight size={14} /></button></div></article>)}</div> : <EmptyState icon={CalendarDays} title="Nothing booked yet" description="Find a nearby court and get your next game on the calendar." action={<button className="button button-primary" onClick={() => navigate("/")}>Explore courts</button>} />}
                 </section>
                 {past.length > 0 && <section className="account-booking-section past-bookings"><div className="section-title-row"><div><p className="eyebrow">YOUR HISTORY</p><h2>Past bookings</h2></div></div><div className="past-booking-list">{past.map((booking) => <div className="past-booking-row" key={booking.id}><span className="past-date">{formatDate(booking.date, { day: "numeric", month: "short" })}</span><span className="past-facility"><strong>{booking.facility?.name}</strong><small>{booking.branch?.name} · {booking.reference}</small></span><span>{formatTime(booking.scheduledStart)}</span><StatusBadge status={booking.status} /><strong>{formatCurrency(booking.amount, booking.currency)}</strong></div>)}</div></section>}
               </>
@@ -306,51 +286,31 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
           <>
             <section className="customer-hero">
               <div className="hero-copy">
-                <span className="hero-kicker"><Sparkles size={14} /> PLAYFIELD SPORTS CLUBS · BENGALURU</span>
-                <h1>Make time<br />for <em>the good game.</em></h1>
-                <p>Find a court worth showing up for.<br />The rest is just play.</p>
-                <div className="hero-trust"><span><Check size={14} /> Instant confirmation</span><span><Check size={14} /> Simple, secure checkout</span></div>
-                <button className="hero-cta" onClick={() => document.querySelector(".discovery-section")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Explore courts <ArrowRight size={16} /></button>
+                <span className="hero-kicker">COURTS ACROSS BENGALURU</span>
+                <h1>Your next game<br />starts here.</h1>
+                <p>Find a court nearby and book a time that works for you.</p>
+                <div className="hero-trust"><span>Instant booking confirmation</span><span>Clear hourly pricing</span></div>
+                <button className="hero-cta" onClick={() => document.querySelector(".discovery-section")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Browse courts <ArrowRight size={16} /></button>
               </div>
-              <aside
-                className="hero-snapshot"
-                aria-label="Playfield availability overview"
-                onPointerMove={tiltSnapshot}
-                onPointerLeave={resetSnapshotTilt}
-                onPointerCancel={resetSnapshotTilt}
-              >
-                <div className="hero-snapshot-heading"><span>THE LOCAL GAME BOARD</span><span>PLAYFIELD · 01</span></div>
+              <aside className="hero-snapshot" aria-label="Playfield availability overview">
+                <div className="hero-snapshot-heading">AVAILABLE TO BOOK</div>
                 <div className="hero-snapshot-feature">
                   <strong>{openSpaces}</strong>
-                  <span>courts with<br />openings</span>
-                  <div className="hero-pitch-scene" aria-hidden="true">
-                    <span className="hero-pitch-orbit" />
-                    <div className="hero-pitch-platform">
-                      <div className="hero-pitch-base" />
-                      <div className="hero-pitch-surface">
-                        <span className="hero-pitch-center" />
-                        <span className="hero-pitch-box hero-pitch-box-left" />
-                        <span className="hero-pitch-box hero-pitch-box-right" />
-                      </div>
-                    </div>
-                    <span className="hero-pitch-ball" />
-                  </div>
+                  <span>courts with<br />open times</span>
                 </div>
                 <div className="hero-snapshot-divider" />
                 <div className="hero-snapshot-details">
-                  <div><strong>{data?.sports.length ?? "—"}</strong><span>sports to play</span></div>
-                  <div><strong>{data?.branches.length ?? "—"}</strong><span>neighbourhood clubs</span></div>
+                  <div><strong>{data?.sports.length ?? "—"}</strong><span>sports available</span></div>
+                  <div><strong>{data?.branches.length ?? "—"}</strong><span>local locations</span></div>
                 </div>
-                <div className="hero-snapshot-footer"><span className="hero-snapshot-dot" /> Find a time that works for you <MapPin size={14} /></div>
               </aside>
-              <div className="hero-bottom-line"><span>GOOD GAMES HAPPEN HERE</span><span>MADE FOR YOUR NEXT GAME</span></div>
             </section>
             <section className="discovery-section">
-              <div className="discovery-heading"><div><p className="eyebrow">THE PLAYFIELD COLLECTION</p><h2>Find your kind of game.</h2><p>Hand-picked courts, a few taps away.</p></div><div className="discovery-count"><strong>{data?.availability?.length ?? "—"}</strong><small>spaces to play</small></div></div>
+              <div className="discovery-heading"><div><p className="eyebrow">FIND A COURT</p><h2>Choose where you want to play.</h2><p>Pick a location, sport and date to see available times.</p></div><div className="discovery-count"><strong>{data?.availability?.length ?? "—"}</strong><small>courts available</small></div></div>
               <div className="search-panel">
                 <label className="discovery-filter"><span>WHERE</span><span className="filter-field-icon"><MapPin size={16} /><select aria-label="Branch" value={branchId} onChange={(event) => setBranchId(event.target.value)}><option value="all">All Bengaluru</option>{data?.branches.map((branch) => <option value={branch.id} key={branch.id}>{branch.name}</option>)}</select><ChevronDown size={14} /></span></label>
-                <label className="discovery-filter"><span>SPORT</span><span className="filter-field-icon"><span className="filter-sport-icon">{sportId === "all" ? "✦" : data?.sports.find((sport) => sport.id === sportId)?.icon}</span><select aria-label="Sport" value={sportId} onChange={(event) => setSportId(event.target.value)}><option value="all">Any sport</option>{data?.sports.map((sport) => <option value={sport.id} key={sport.id}>{sport.name}</option>)}</select><ChevronDown size={14} /></span></label>
-                <label className="discovery-filter"><span>WHEN</span><span className="filter-field-icon"><CalendarDays size={16} /><input type="date" aria-label="Date" min={localDate()} value={date} onChange={(event) => setDate(event.target.value)} /><ChevronDown size={14} /></span></label>
+                <label className="discovery-filter"><span>SPORT</span><span className="filter-field-icon"><select aria-label="Sport" value={sportId} onChange={(event) => setSportId(event.target.value)}><option value="all">Any sport</option>{data?.sports.map((sport) => <option value={sport.id} key={sport.id}>{sport.name}</option>)}</select><ChevronDown size={14} /></span></label>
+                <label className="discovery-filter"><span>WHEN</span><span className="filter-field-icon"><CalendarDays size={16} /><input type="date" aria-label="Date" min={localDate()} value={date} onChange={(event) => setDate(event.target.value)} /></span></label>
                 <button className="discover-button" onClick={() => refresh()}><Search size={17} /> Find a court</button>
               </div>
               {loading ? <LoadingRows count={3} /> : error ? <div className="error-panel"><p>{error}</p><button className="button button-secondary" onClick={refresh}>Try again</button></div> : (
@@ -358,7 +318,7 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
                   {data.availability.length ? data.availability.map((item) => <FacilityCard item={item} onChoose={chooseSlot} key={item.facility.id} />) : <div className="panel"><EmptyState icon={Search} title="No courts match those filters" description="Try another sport, branch or day." /></div>}
                 </div>
               )}
-              <div className="customer-assurance"><span><ShieldCheck size={18} /><strong>Easy, secure checkout</strong><small>Checkout is a prototype. No real payment details are requested or charged.</small></span><span className="assurance-divider" /><span><Clock3 size={18} /><strong>Plans change</strong><small>Your booking details and mock payment state stay together in your account.</small></span></div>
+              <div className="customer-assurance"><span><strong>Easy checkout</strong><small>No real payment is collected in this demo.</small></span><span className="assurance-divider" /><span><strong>Plans change</strong><small>Your booking details are available in your account.</small></span></div>
             </section>
           </>
         )}
@@ -370,7 +330,7 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
           <form className="checkout-layout" ref={checkoutFormRef} onSubmit={(event) => event.preventDefault()}>
             <div className="checkout-content">
               <div className="checkout-summary">
-                <div className={`checkout-art sport-${selected.facility.sportId}`}><SportGlyph sportId={selected.facility.sportId} /></div>
+                <div className={`checkout-art sport-${selected.facility.sportId}`}><SportName sportId={selected.facility.sportId} /></div>
                 <span className="eyebrow">{selected.sport?.name} · {selected.branch?.city}</span>
                 <h3>{selected.facility.name}</h3>
                 <p><MapPin size={14} /> {selected.branch?.name}</p>

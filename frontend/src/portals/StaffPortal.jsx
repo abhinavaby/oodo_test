@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   CalendarDays,
   Check,
-  CircleCheck,
   Clock3,
   MapPin,
   Plus,
@@ -24,6 +23,8 @@ import {
 import { formatCurrency, formatDate, formatTime, localDate } from "../domain/business.js";
 import { EmptyState, FormField, LoadingRows, Modal, PageHeading, Pagination, StatusBadge } from "../components/ui.jsx";
 import { usePortalData } from "../components/usePortalData.js";
+
+const sportNames = { football: "Football", cricket: "Cricket", tennis: "Tennis", badminton: "Badminton" };
 
 function useStaffData() {
   const loader = useCallback(async () => {
@@ -54,8 +55,7 @@ function StaffBookingList({ bookings, onCheckIn, onNoShow }) {
       {bookings.map((booking) => (
         <article className={`staff-booking-row${booking.status === "checked_in" ? " booking-live" : ""}`} key={booking.id}>
           <div className="booking-time"><strong>{formatTime(booking.scheduledStart)}</strong><small>{formatTime(booking.scheduledEnd)}</small></div>
-          <span className={`booking-sport-mark sport-${booking.sportId}`}>{booking.sportId === "football" ? "⚽" : booking.sportId === "cricket" ? "🏏" : booking.sportId === "tennis" ? "🎾" : "🏸"}</span>
-          <div className="staff-booking-details"><div className="staff-booking-title"><strong>{booking.customer?.name || "Guest"}</strong><StatusBadge status={booking.status} /></div><p>{booking.facility?.name} <span>·</span> {booking.reference}</p><small>{booking.customer?.phone || booking.customer?.email || "Contact details unavailable"} <span>·</span> {booking.source === "walk_in" ? "Walk-in" : "Online booking"}</small></div>
+          <div className="staff-booking-details"><div className="staff-booking-title"><strong>{booking.customer?.name || "Guest"}</strong><StatusBadge status={booking.status} /></div><p><span className="booking-sport-label">{sportNames[booking.sportId] || "Sport"}</span> · {booking.facility?.name} · {booking.reference}</p><small>{booking.customer?.phone || booking.customer?.email || "Contact details unavailable"} <span>·</span> {booking.source === "walk_in" ? "Walk-in" : "Online booking"}</small></div>
           <div className="staff-booking-side"><strong>{formatCurrency(booking.amount, booking.currency)}</strong>{booking.status === "confirmed" && <div className="row-actions"><button className="button button-primary button-small" onClick={() => onCheckIn(booking)}><UserRoundCheck size={14} /> Check in</button><button className="text-button text-danger" onClick={() => onNoShow(booking)}>No-show</button></div>}</div>
         </article>
       ))}
@@ -115,8 +115,8 @@ function StaffCourtStatus({ data }) {
 
   return (
     <>
-      <PageHeading eyebrow="BRANCH FLOOR · FACILITY STATUS" title="Court status" description="See what is in play, what is coming up, and how much bookable time remains." actions={<label className="select-control"><CalendarDays size={14} /><input aria-label="Facility status date" type="date" min={localDate()} value={date} onChange={(event) => setDate(event.target.value)} /></label>} />
-      <div className="staff-summary-strip"><span><ActivityIcon /><strong>{onCourt}</strong> sessions in play</span><span><CalendarDays size={16} /><strong>{bookedToday}</strong> active bookings</span><span><CircleCheck size={16} /><strong>{availableSlots}</strong> open slots</span><label className="court-branch-filter"><MapPin size={14} /><select aria-label="Filter court status by branch" value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)}><option value="all">All assigned branches</option>{data.branches.map((branch) => <option value={branch.id} key={branch.id}>{branch.name}</option>)}</select></label></div>
+      <PageHeading eyebrow="Your branch · Court status" title="Court status" description="See which courts are open, occupied or being maintained." actions={<label className="select-control"><CalendarDays size={14} /><input aria-label="Facility status date" type="date" min={localDate()} value={date} onChange={(event) => setDate(event.target.value)} /></label>} />
+      <div className="staff-summary-strip"><span><strong>{onCourt}</strong> sessions in play</span><span><strong>{bookedToday}</strong> active bookings</span><span><strong>{availableSlots}</strong> open slots</span><label className="court-branch-filter"><MapPin size={14} /><select aria-label="Filter court status by branch" value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)}><option value="all">All assigned branches</option>{data.branches.map((branch) => <option value={branch.id} key={branch.id}>{branch.name}</option>)}</select></label></div>
       {error && <div className="error-panel"><h2>Could not load availability</h2><p>{error}</p><button className="button button-secondary" onClick={refresh}>Try again</button></div>}
       <section className="court-status-list" aria-label="Facility status">
         {loading && <div className="panel"><LoadingRows count={3} /></div>}
@@ -132,7 +132,6 @@ function StaffCourtStatus({ data }) {
           return (
             <article className="panel court-status-card" key={facility.id}>
               <div className="court-status-main">
-                <span className={`court-sport-icon sport-${facility.sportId}`}>{facility.sportId === "football" ? "⚽" : facility.sportId === "cricket" ? "🏏" : facility.sportId === "tennis" ? "🎾" : "🏸"}</span>
                 <div className="court-title"><p className="eyebrow">{facility.branch?.name || "Assigned branch"} · {facility.sport?.name || facility.sportId}</p><h2>{facility.name}</h2><p>{facility.operatingHours.open}–{facility.operatingHours.close} · {facility.slotMinutes}-minute slots · {facility.bufferMinutes}-minute reset</p></div>
                 <StatusBadge status={status.status} />
               </div>
@@ -224,14 +223,14 @@ export default function StaffPortal({ user, pathname, navigate, notify }) {
     const checkIns = todayBookings.filter((booking) => booking.status === "checked_in").length;
     return (
       <>
-        <PageHeading eyebrow={`${new Intl.DateTimeFormat("en-IN", { weekday: "long" }).format(new Date()).toUpperCase()} · BRANCH OPERATIONS`} title="Today's schedule" description="Check the floor, welcome your players and keep every session moving." actions={<button className="button button-primary" onClick={() => { setWalkIn({ facilityId: data.facilities[0]?.id || "", date: localDate(), start: "", customerName: "", customerPhone: "", customerEmail: "" }); setModal({ type: "walkin" }); }}><Plus size={16} /> Walk-in booking</button>} />
-        <div className="staff-summary-strip"><span><CalendarDays size={16} /><strong>{todayBookings.length}</strong> bookings on schedule</span><span><ActivityIcon /><strong>{checkIns}</strong> checked in</span><span><Clock3 size={16} /><strong>{activeSessions.length}</strong> active sessions</span><span className="staff-date">{new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${scheduleDate}T12:00:00`))}</span></div>
+        <PageHeading eyebrow={`${new Intl.DateTimeFormat("en-IN", { weekday: "long" }).format(new Date())} · Your branch`} title="Today's schedule" description="See who's arriving, check players in and keep the courts ready." actions={<button className="button button-primary" onClick={() => { setWalkIn({ facilityId: data.facilities[0]?.id || "", date: localDate(), start: "", customerName: "", customerPhone: "", customerEmail: "" }); setModal({ type: "walkin" }); }}><Plus size={16} /> Walk-in booking</button>} />
+        <div className="staff-summary-strip"><span><strong>{todayBookings.length}</strong> bookings</span><span><strong>{checkIns}</strong> checked in</span><span><strong>{activeSessions.length}</strong> sessions in progress</span><span className="staff-date">{new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${scheduleDate}T12:00:00`))}</span></div>
         <section className="panel schedule-panel">
-          <div className="schedule-toolbar"><div><p className="eyebrow">YOUR BRANCHES</p><h2>Floor schedule <span className="live-tag"><i /> LIVE</span></h2></div><div className="table-toolbar-inline"><label className="search-control"><Search size={15} /><input placeholder="Find a player or court" value={query} onChange={(event) => setQuery(event.target.value)} /></label><label className="select-control"><CalendarDays size={14} /><input aria-label="Schedule date" type="date" min={localDate()} value={scheduleDate} onChange={(event) => setScheduleDate(event.target.value)} /></label><label className="select-control"><MapPin size={14} /><select value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)}><option value="all">All assigned branches</option>{data.branches.map((branch) => <option value={branch.id} key={branch.id}>{branch.name}</option>)}</select></label></div></div>
+            <div className="schedule-toolbar"><div><p className="eyebrow">SCHEDULE</p><h2>Today's bookings</h2></div><div className="table-toolbar-inline"><label className="search-control"><Search size={15} /><input placeholder="Find a player or court" value={query} onChange={(event) => setQuery(event.target.value)} /></label><label className="select-control"><CalendarDays size={14} /><input aria-label="Schedule date" type="date" min={localDate()} value={scheduleDate} onChange={(event) => setScheduleDate(event.target.value)} /></label><label className="select-control"><MapPin size={14} /><select value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)}><option value="all">All assigned branches</option>{data.branches.map((branch) => <option value={branch.id} key={branch.id}>{branch.name}</option>)}</select></label></div></div>
           <StaffBookingList bookings={todayBookings} onCheckIn={checkIn} onNoShow={markNoShow} />
-          <div className="schedule-foot"><span><i className="legend-dot confirmed-dot" /> Confirmed</span><span><i className="legend-dot active-dot" /> Playing now</span><span className="schedule-local-date">Showing local branch time · {new Date().toLocaleDateString("en-IN")}</span></div>
+            <div className="schedule-foot"><span className="schedule-local-date">Times shown in your branch's local time.</span></div>
         </section>
-        <div className="staff-tip"><span className="staff-tip-mark"><CircleCheck size={18} /></span><span><strong>Good service starts at check-in.</strong><small>Check in a confirmed booking to start its session timer. Finish the session when players leave to free up the court.</small></span><button className="text-button" onClick={() => navigate("/staff/sessions")}>See active sessions <ArrowUpRight size={14} /></button></div>
+          <div className="staff-tip"><span><strong>A smooth handoff starts here.</strong><small>Check players in as they arrive. Finish the session when they leave to reopen the court.</small></span><button className="text-button" onClick={() => navigate("/staff/sessions")}>View active sessions <ArrowUpRight size={14} /></button></div>
         {modal?.type === "walkin" && (
           <Modal title="Create walk-in booking" description="Availability is checked against active bookings, buffers and maintenance. Payment is recorded as a development mock." onClose={() => setModal(null)}>
             <form className="modal-form" onSubmit={(event) => {
@@ -260,8 +259,7 @@ export default function StaffPortal({ user, pathname, navigate, notify }) {
           {activeSessions.map((session) => (
             <article className="panel live-session-card" key={session.id}>
               <div className="session-live-header"><span className="live-tag"><i /> LIVE SESSION</span><span>{session.booking?.reference}</span></div>
-              <span className={`booking-sport-mark sport-${session.booking?.sportId}`}>{session.booking?.sportId === "football" ? "⚽" : session.booking?.sportId === "cricket" ? "🏏" : session.booking?.sportId === "tennis" ? "🎾" : "🏸"}</span>
-              <h2>{session.facility?.name}</h2><p>{session.booking?.customer?.name} · {session.facility?.branch?.name || data.branches.find((branch) => branch.id === session.booking?.branchId)?.name}</p>
+              <h2>{session.facility?.name}</h2><p>{sportNames[session.booking?.sportId] || "Sport"} · {session.booking?.customer?.name} · {session.facility?.branch?.name || data.branches.find((branch) => branch.id === session.booking?.branchId)?.name}</p>
               <div className="session-time-pair"><span><small>SCHEDULED SLOT</small><strong>{formatTime(session.scheduledStart)} – {formatTime(session.scheduledEnd)}</strong></span><span><small>ACTUAL START</small><strong>{new Date(session.actualStart).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</strong></span></div>
               <div className="session-card-footer"><span><Clock3 size={14} /> On court since check-in</span><button className="button button-primary" onClick={() => act(() => sessionService.complete(session.id), "Session completed. The facility is available for future slots.")} disabled={saving}><Check size={15} /> Finish session</button></div>
             </article>
@@ -314,8 +312,4 @@ export default function StaffPortal({ user, pathname, navigate, notify }) {
   }
 
   return <EmptyState icon={CalendarDays} title="Page not found" description="Choose a section from your branch navigation." action={<button className="button button-secondary" onClick={() => navigate("/staff/today")}>Open today's schedule</button>} />;
-}
-
-function ActivityIcon() {
-  return <span className="activity-icon" aria-hidden="true">↗</span>;
 }
