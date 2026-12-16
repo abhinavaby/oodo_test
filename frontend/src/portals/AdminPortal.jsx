@@ -8,12 +8,16 @@ import {
   Clock3,
   Download,
   Filter,
+  Info,
   MapPin,
+  MoreHorizontal,
   Pencil,
   Power,
   Plus,
   Search,
+  Settings2,
   ShieldCheck,
+  Sparkles,
   SlidersHorizontal,
   Users,
   WalletCards,
@@ -99,68 +103,135 @@ function BookingTable({ bookings, onCancel }) {
   );
 }
 
-function Overview({ data, navigate }) {
+function DashboardMetric({ label, value, note, icon: Icon, series }) {
+  const maxValue = Math.max(1, ...series);
+  const bars = series.slice(-5);
+  while (bars.length < 5) bars.unshift(0);
+  return (
+    <article className="dashboard-metric-card">
+      <div className="dashboard-metric-heading"><span>{label}</span><Icon size={15} /></div>
+      <div className="dashboard-metric-value-row">
+        <strong>{value}</strong>
+        <div className="metric-sparkline" aria-hidden="true">
+          {bars.map((bar, index) => <span key={index} style={{ height: `${Math.max(14, bar / maxValue * 100)}%`, opacity: index < 2 ? 0.4 : 1 }} />)}
+        </div>
+      </div>
+      <div className="dashboard-metric-note"><Info size={12} /><span>{note}</span></div>
+    </article>
+  );
+}
+
+function Overview({ data, navigate, searchQuery = "" }) {
   const summary = data.summary;
   const maxBookings = Math.max(...summary.weekly.map((point) => point.bookings));
+  const activeStatuses = new Set(["confirmed", "checked_in"]);
+  const branchBookings = data.branches.map((branch) => data.bookings.filter((booking) => booking.branchId === branch.id && activeStatuses.has(booking.status)).length);
+  const branchUtilization = data.branches.map((branch) => {
+    const capacity = data.facilities.filter((facility) => facility.branchId === branch.id).length * 12;
+    const count = data.bookings.filter((booking) => booking.branchId === branch.id && booking.date === localDate()).length;
+    return capacity ? Math.min(100, Math.round(count / capacity * 100)) : 0;
+  });
+  const sports = [
+    { id: "football", label: "Football" },
+    { id: "cricket", label: "Cricket" },
+    { id: "tennis", label: "Tennis" },
+    { id: "badminton", label: "Badminton" },
+  ];
+  const revenueBySport = sports.map((sport) => ({
+    ...sport,
+    amount: data.payments.reduce((total, payment) => {
+      if (payment.booking?.sportId !== sport.id || ["pending", "failed"].includes(payment.status)) return total;
+      return total + Math.max(0, payment.amount - (payment.refundAmount || 0));
+    }, 0),
+  }));
+  const totalRevenue = revenueBySport.reduce((total, sport) => total + sport.amount, 0);
+  const maxSportRevenue = Math.max(1, ...revenueBySport.map((sport) => sport.amount));
+  const peakDay = summary.weekly.reduce((peak, point) => point.bookings > peak.bookings ? point : peak, summary.weekly[0]);
+  const filteredTransactions = data.payments.filter((payment) => {
+    if (!searchQuery.trim()) return true;
+    const facility = data.facilities.find((item) => item.id === payment.booking?.facilityId);
+    const query = searchQuery.trim().toLowerCase();
+    return [payment.id, payment.booking?.reference, payment.customer?.name, facility?.name, payment.status]
+      .some((value) => value?.toLowerCase().includes(query));
+  }).slice(0, 8);
+  const latestRevenue = data.payments.slice(0, 5).reverse().map((payment) => payment.amount);
   return (
-    <>
+    <div className="dashboard-home">
       <PageHeading eyebrow={`${new Intl.DateTimeFormat("en-IN", { weekday: "long" }).format(new Date()).toUpperCase()} · OPERATIONS AT A GLANCE`} title="Good morning, Aarav." description="Here's how your facilities are performing today." actions={<button className="button button-primary" onClick={() => navigate("/admin/bookings")}><CalendarDays size={16} /> View bookings</button>} />
-      <div className="metric-grid">
-        <MetricCard label="Bookings today" value={summary.todayBookings} note={`${summary.upcomingBookings} active & upcoming`} icon={CalendarDays} tone="green" />
-        <MetricCard label="Collected today" value={formatCurrency(summary.paidToday)} note="Mock payment activity" icon={WalletCards} tone="blue" />
-        <MetricCard label="Facility utilization" value={`${summary.utilization}%`} note={`${summary.facilities} bookable facilities`} icon={ArrowUpRight} tone="amber" />
-        <MetricCard label="Live sessions" value={summary.activeSessions} note={`${summary.branches} branches operating`} icon={Clock3} tone="violet" />
+      <div className="dashboard-metrics-grid">
+        <DashboardMetric label="Bookings today" value={summary.todayBookings} note={`${summary.upcomingBookings} active & upcoming`} icon={CalendarDays} series={summary.weekly.map((point) => point.bookings)} />
+        <DashboardMetric label="Collected today" value={formatCurrency(summary.paidToday)} note="Payments recorded today" icon={WalletCards} series={latestRevenue} />
+        <DashboardMetric label="Facility utilization" value={`${summary.utilization}%`} note={`${summary.facilities} bookable facilities`} icon={ArrowUpRight} series={branchUtilization} />
+        <DashboardMetric label="Live sessions" value={summary.activeSessions} note={`${summary.branches} branches operating`} icon={Clock3} series={branchBookings} />
       </div>
-      <div className="dashboard-grid">
-        <section className="panel trend-panel">
-          <div className="panel-heading"><div><p className="eyebrow">BOOKING PULSE</p><h2>Weekly activity</h2></div><span className="subtle-select">Last 7 days <SlidersHorizontal size={14} /></span></div>
-          <div className="chart-area" aria-label="Weekly booking activity chart">
+      <div className="dashboard-visualizations">
+        <section className="panel dashboard-sales-panel">
+          <div className="dashboard-panel-heading">
+            <div><p className="dashboard-label">BOOKING PULSE</p><h2>Weekly activity</h2><p>Confirmed bookings across your network</p></div>
+            <span className="dashboard-period">Last 7 days <SlidersHorizontal size={14} /></span>
+          </div>
+          <div className="sales-chart" role="img" aria-label="Weekly booking activity chart">
             {summary.weekly.map((point, index) => (
-              <div className="chart-column" key={`${point.day}-${index}`}>
-                <span className="chart-value">{point.bookings}</span>
-                <div className="chart-track"><span style={{ height: `${Math.max(8, point.bookings / maxBookings * 100)}%` }} /></div>
+              <div className={`sales-chart-day${index === summary.weekly.length - 1 ? " is-current" : ""}`} key={`${point.day}-${index}`} title={`${point.bookings} bookings`}>
+                <span className="sales-chart-tooltip">{point.bookings}</span>
+                <div className="sales-chart-track"><span style={{ height: `${Math.max(8, point.bookings / maxBookings * 100)}%` }} /></div>
                 <small>{point.day}</small>
               </div>
             ))}
           </div>
-          <div className="chart-legend"><i /> Confirmed bookings <span>Updated just now · demo data</span></div>
+          <div className="sales-chart-legend"><span><i /> Daily bookings</span><span><i className="current-day-key" /> Current day</span></div>
         </section>
-        <section className="panel branch-performance">
-          <div className="panel-heading"><div><p className="eyebrow">YOUR NETWORK</p><h2>Branch overview</h2></div><button className="text-button" onClick={() => navigate("/admin/branches")}>All branches <ArrowUpRight size={14} /></button></div>
-          {data.branches.map((branch, index) => {
-            const count = data.bookings.filter((booking) => booking.branchId === branch.id && booking.date === localDate()).length;
-            const capacity = data.facilities.filter((facility) => facility.branchId === branch.id).length * 12;
-            const utilization = capacity ? Math.min(100, Math.round(count / capacity * 100)) : 0;
-            return (
-              <div className="branch-progress" key={branch.id}>
-                <div className="branch-progress-title"><span className={`branch-color branch-color-${index}`}><MapPin size={14} /></span><span><strong>{branch.name}</strong><small>{branch.city} · {count} bookings today</small></span><b>{utilization}%</b></div>
-                <div className="progress-track"><span style={{ width: `${utilization}%` }} /></div>
+        <aside className="panel dashboard-revenue-panel">
+          <div className="dashboard-panel-heading"><div><p className="dashboard-label">PAYMENT MIX</p><h2>Revenue breakdown</h2><p>Net volume by sport</p></div><WalletCards size={17} /></div>
+          <strong className="revenue-total">{formatCurrency(totalRevenue)}</strong>
+          <div className="revenue-list">
+            {revenueBySport.map((sport, index) => (
+              <div className="revenue-item" key={sport.id}>
+                <div><span>{sport.label}</span><strong>{formatCurrency(sport.amount)}</strong></div>
+                <div className="revenue-track"><span style={{ width: `${sport.amount / maxSportRevenue * 100}%`, opacity: [0.45, 0.62, 0.8, 1][index] }} /></div>
               </div>
-            );
-          })}
-        </section>
-        <section className="panel recent-panel">
-          <div className="panel-heading"><div><p className="eyebrow">LIVE OPERATIONS</p><h2>Latest bookings</h2></div><button className="text-button" onClick={() => navigate("/admin/bookings")}>See all <ArrowUpRight size={14} /></button></div>
-          {data.summary.recentBookings.length === 0
-            ? <EmptyState icon={CalendarDays} title="A clear schedule" description="New bookings will show up here." />
-            : <div className="compact-list">{data.summary.recentBookings.map((booking) => (
-              <div className="compact-row" key={booking.id}>
-                <span className="sport-glyph">{booking.sportId === "football" ? "⚽" : booking.sportId === "cricket" ? "🏏" : booking.sportId === "tennis" ? "🎾" : "🏸"}</span>
-                <span><strong>{booking.customer?.name}</strong><small>{booking.facility?.name} · {formatTime(booking.scheduledStart)}</small></span>
-                <StatusBadge status={booking.status} />
-              </div>
-            ))}</div>}
-        </section>
-        <aside className="panel insight-panel">
-          <span className="insight-icon"><ArrowUpRight size={17} /></span>
-          <p className="eyebrow">A QUICK READ</p>
-          <h2>{summary.utilization >= 55 ? "Your busiest day is taking shape." : "A good day to fill a few more slots."}</h2>
-          <p>{summary.todayBookings} bookings are on the board today across {summary.branches} Bengaluru branches. Keep an eye on the evening peak.</p>
-          <button className="text-button" onClick={() => navigate("/admin/analytics")}>Explore analytics <ArrowUpRight size={14} /></button>
+            ))}
+          </div>
+          <div className="dashboard-insight-bar">
+            <Sparkles size={16} />
+            <span><strong>Trend insight</strong><small>{peakDay.day} is the busiest day in this 7-day sample, with {peakDay.bookings} bookings.</small></span>
+            <Settings2 size={15} />
+          </div>
         </aside>
       </div>
+      <section className="panel dashboard-transactions">
+        <div className="dashboard-table-heading">
+          <div><p className="dashboard-label">PAYMENTS · ALL BRANCHES</p><h2>Recent transactions</h2><p>{filteredTransactions.length} matching records</p></div>
+          <button className="dashboard-secondary-button" onClick={() => navigate("/admin/finance")}>View payments <ArrowUpRight size={14} /></button>
+        </div>
+        {filteredTransactions.length === 0
+          ? <EmptyState icon={WalletCards} title="No transactions found" description="Try a different search term." />
+          : <div className="table-scroll">
+            <table className="dashboard-transactions-table">
+              <thead><tr><th>TRANSACTION</th><th>CUSTOMER</th><th>FACILITY</th><th>STATUS</th><th>DATE</th><th>TOTAL</th><th /></tr></thead>
+              <tbody>
+                {filteredTransactions.map((payment) => {
+                  const booking = payment.booking || data.bookings.find((item) => item.id === payment.bookingId);
+                  const facility = data.facilities.find((item) => item.id === booking?.facilityId);
+                  const transactionDate = booking?.date || payment.paidAt?.slice(0, 10);
+                  return (
+                    <tr key={payment.id}>
+                      <td><strong>{booking?.reference || payment.id.slice(0, 10)}</strong><small>{payment.id.slice(0, 12)}</small></td>
+                      <td><strong>{payment.customer?.name || "Guest"}</strong><small>{payment.customer?.email || "No email on file"}</small></td>
+                      <td><strong>{facility?.name || "Facility"}</strong><small>{sports.find((sport) => sport.id === booking?.sportId)?.label || "Sports club"}</small></td>
+                      <td><StatusBadge status={payment.status} /></td>
+                      <td>{transactionDate ? formatDate(transactionDate, { day: "numeric", month: "short", year: "numeric" }) : "—"}</td>
+                      <td className="transaction-amount">{formatCurrency(payment.amount, payment.currency)}</td>
+                      <td><button className="transaction-action" aria-label={`View ${booking?.reference || payment.id}`} onClick={() => navigate("/admin/finance")}><MoreHorizontal size={17} /></button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>}
+      </section>
       <p className="data-disclaimer"><i /> Sample activity is generated locally for product demonstration. No real payments are processed.</p>
-    </>
+    </div>
   );
 }
 
@@ -251,7 +322,7 @@ function AdminModal({ modal, data, saving, onClose, act }) {
   );
 }
 
-export default function AdminPortal({ pathname, navigate, notify }) {
+export default function AdminPortal({ pathname, navigate, notify, dashboardSearch = "" }) {
   const { data, loading, error, refresh } = useAdminData();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -325,7 +396,7 @@ export default function AdminPortal({ pathname, navigate, notify }) {
   if (loading) return <div className="portal-loading"><LoadingRows count={5} /></div>;
   if (error || !data) return <div className="error-panel"><h2>Could not load this view</h2><p>{error || "No business data is available."}</p><button className="button button-secondary" onClick={refresh}>Try again</button></div>;
 
-  if (pathname === "/admin/dashboard") return <Overview data={data} navigate={navigate} />;
+  if (pathname === "/admin/dashboard") return <Overview data={data} navigate={navigate} searchQuery={dashboardSearch} />;
 
   if (pathname === "/admin/bookings") {
     return (

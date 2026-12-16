@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   BarChart3,
@@ -10,6 +10,7 @@ import {
   CreditCard,
   LayoutDashboard,
   MapPin,
+  Search,
   Settings2,
   ShieldCheck,
   Users,
@@ -137,30 +138,55 @@ function RolePicker({ user, onChange, compact = false }) {
   );
 }
 
-function OperationsShell({ user, pathname, navigate, onRoleChange, notify, children, demoMode }) {
+function OperationsShell({ user, pathname, navigate, onRoleChange, notify, children, demoMode, dashboardSearch, onDashboardSearchChange }) {
   const links = navigation[user.role] || [];
   const activeTitle = pageTitles[pathname] || links[0]?.label || "";
+  const isAdminDashboard = user.role === ROLES.ADMIN && pathname === "/admin/dashboard";
+  const searchInputRef = useRef(null);
+  const adminGroups = [
+    { title: "MAIN MENU", items: links.slice(0, 3) },
+    { title: "OPERATIONS", items: links.slice(3, 6) },
+    { title: "INSIGHTS", items: links.slice(6) },
+  ];
+
+  useEffect(() => {
+    if (!isAdminDashboard) return undefined;
+    function focusDashboardSearch(event) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", focusDashboardSearch);
+    return () => window.removeEventListener("keydown", focusDashboardSearch);
+  }, [isAdminDashboard]);
 
   return (
-    <div className="operations-shell">
+    <div className={`operations-shell${isAdminDashboard ? " admin-dashboard-theme" : ""}`}>
       <aside className="operations-sidebar">
         <button className="product-brand" onClick={() => navigate(PORTAL_PATHS[user.role])} aria-label="Playfield home">
           <span className="brand-symbol">P</span>
           <span>playfield<small>SPORTS CLUBS</small></span>
         </button>
-        <div className="workspace-card">
-          <span className="workspace-logo">PF</span>
-          <span><strong>Playfield Sports</strong><small>Company workspace</small></span>
-          <ChevronDown size={15} />
-        </div>
-        <div className="sidebar-label">{user.role === ROLES.ADMIN ? "MANAGE" : "YOUR BRANCH"}</div>
+        <div className="sidebar-label">{isAdminDashboard ? "WORKSPACE" : user.role === ROLES.ADMIN ? "MANAGE" : "YOUR BRANCH"}</div>
         <nav className="operations-nav" aria-label={`${ROLE_LABELS[user.role]} navigation`}>
-          {links.map(({ label, path, icon: Icon }) => (
-            <button key={path} className={`nav-item${pathname === path ? " active" : ""}`} onClick={() => navigate(path)}>
-              <Icon size={17} /><span>{label}</span>
-              {path === "/staff/today" && <span className="nav-live-dot" />}
-            </button>
-          ))}
+          {isAdminDashboard
+            ? adminGroups.map((group) => (
+              <div className="nav-group" key={group.title}>
+                <span className="nav-group-title">{group.title}</span>
+                {group.items.map(({ label, path, icon: Icon }) => (
+                  <button key={path} className={`nav-item${pathname === path ? " active" : ""}`} onClick={() => navigate(path)}>
+                    <Icon size={17} /><span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            ))
+            : links.map(({ label, path, icon: Icon }) => (
+              <button key={path} className={`nav-item${pathname === path ? " active" : ""}`} onClick={() => navigate(path)}>
+                <Icon size={17} /><span>{label}</span>
+                {path === "/staff/today" && <span className="nav-live-dot" />}
+              </button>
+            ))}
         </nav>
         <div className="sidebar-foot">
           <div className="help-note"><CircleHelp size={16} /><span>Need a hand?<small>Visit the operations guide</small></span></div>
@@ -173,9 +199,10 @@ function OperationsShell({ user, pathname, navigate, onRoleChange, notify, child
       </aside>
       <section className="operations-main">
         <header className="operations-topbar">
-          <div className="breadcrumbs"><span>{user.role === ROLES.ADMIN ? "Company" : "Operations"}</span><span>/</span><strong>{activeTitle}</strong></div>
+          <div className="breadcrumbs"><span>{isAdminDashboard ? "Dashboard" : user.role === ROLES.ADMIN ? "Company" : "Operations"}</span><span>›</span><strong>{isAdminDashboard ? "Overview" : activeTitle}</strong></div>
           <div className="topbar-tools">
             {user.role === ROLES.STAFF && <span className="branch-presence"><i /> {user.branchIds.length} assigned locations</span>}
+            {isAdminDashboard && <label className="admin-dashboard-search"><Search size={15} /><input ref={searchInputRef} value={dashboardSearch} onChange={(event) => onDashboardSearchChange(event.target.value)} placeholder="Search transactions" aria-label="Search transactions" /><kbd>Ctrl K</kbd></label>}
             <span className={`environment-pill${demoMode ? "" : " environment-pill-live"}`}><i /> {demoMode ? "MOCK DATA" : "LIVE API"}</span>
             <NotificationButton notify={notify} />
             {demoMode && <RolePicker user={user} onChange={onRoleChange} compact />}
@@ -217,6 +244,7 @@ export default function App() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [toast, setToast] = useState(null);
   const [toastId, setToastId] = useState(0);
+  const [dashboardSearch, setDashboardSearch] = useState("");
   const apiMode = useMemo(() => getApiMode(), []);
 
   const notify = useCallback((message, kind = "success") => {
@@ -298,11 +326,11 @@ export default function App() {
       );
     }
     return (
-      <OperationsShell user={user} pathname={pathname} navigate={navigate} onRoleChange={changeRole} notify={notify} demoMode={apiMode === "mock"}>
-        <AdminPortal user={user} pathname={pathname} navigate={navigate} notify={notify} />
+      <OperationsShell user={user} pathname={pathname} navigate={navigate} onRoleChange={changeRole} notify={notify} demoMode={apiMode === "mock"} dashboardSearch={dashboardSearch} onDashboardSearchChange={setDashboardSearch}>
+        <AdminPortal user={user} pathname={pathname} navigate={navigate} notify={notify} dashboardSearch={dashboardSearch} />
       </OperationsShell>
     );
-  }, [user, pathname, navigate, notify, changeRole, apiMode]);
+  }, [user, pathname, navigate, notify, changeRole, apiMode, dashboardSearch]);
 
   if (sessionLoading) return <div className="app-loading"><span className="loading-mark">P</span><p>Opening Playfield…</p></div>;
   if (!user && apiMode === "live") return <AuthScreen onLogin={signIn} error={sessionError} loading={loginLoading} />;
