@@ -96,7 +96,7 @@ function getDurationPlans(item, selectedSlot) {
   return plans;
 }
 
-function CustomerHeader({ user, pathname, navigate, onRoleChange, demoMode }) {
+function CustomerHeader({ user, pathname, navigate, onRoleChange, onLogout, logoutLoading, demoMode }) {
   return (
     <header className="customer-header">
       <button className="customer-brand" onClick={() => navigate("/")}><span className="brand-symbol">P</span><span>playfield<small>SPORTS CLUBS</small></span></button>
@@ -107,6 +107,7 @@ function CustomerHeader({ user, pathname, navigate, onRoleChange, demoMode }) {
       <div className={`customer-header-right${demoMode ? " customer-header-demo" : ""}`}>
         <div className="customer-user"><span className="customer-avatar">{user.avatar}</span><span><strong>Hi, {user.name.split(" ")[0]}</strong><small>Player account</small></span></div>
         {demoMode && <label className="role-picker role-picker-compact customer-role"><span className="sr-only">Switch demo role</span><select aria-label="Switch demo role" value={user.role} onChange={(event) => onRoleChange(event.target.value)}><option value="customer">Customer</option><option value="staff">Branch staff</option><option value="admin">Administrator</option></select><ChevronDown size={14} /></label>}
+        <button className="button button-secondary button-small customer-sign-out" onClick={onLogout} disabled={logoutLoading}>{logoutLoading ? "Signing out…" : "Sign out"}</button>
       </div>
     </header>
   );
@@ -136,7 +137,7 @@ function FacilityCard({ item, onChoose }) {
   );
 }
 
-export default function CustomerPortal({ user, pathname, navigate, notify, onRoleChange, demoMode }) {
+export default function CustomerPortal({ user, pathname, navigate, notify, onRoleChange, onLogout, logoutLoading, demoMode }) {
   const [date, setDate] = useState(localDate(1));
   const [branchId, setBranchId] = useState("all");
   const [sportId, setSportId] = useState("all");
@@ -268,7 +269,7 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
   const selectedPlan = durationPlans.find((plan) => plan.durationMinutes === selected?.durationMinutes);
   return (
     <div className="customer-site">
-      <CustomerHeader user={user} pathname={pathname} navigate={navigate} onRoleChange={onRoleChange} demoMode={demoMode} />
+      <CustomerHeader user={user} pathname={pathname} navigate={navigate} onRoleChange={onRoleChange} onLogout={onLogout} logoutLoading={logoutLoading} demoMode={demoMode} />
       <main>
         {activeTab ? (
           <div className="customer-account-page">

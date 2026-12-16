@@ -9,6 +9,7 @@ import {
   ClipboardList,
   CreditCard,
   LayoutDashboard,
+  LogOut,
   MapPin,
   Search,
   Settings2,
@@ -138,7 +139,7 @@ function RolePicker({ user, onChange, compact = false }) {
   );
 }
 
-function OperationsShell({ user, pathname, navigate, onRoleChange, notify, children, demoMode, dashboardSearch, onDashboardSearchChange }) {
+function OperationsShell({ user, pathname, navigate, onRoleChange, onLogout, logoutLoading, notify, children, demoMode, dashboardSearch, onDashboardSearchChange }) {
   const links = navigation[user.role] || [];
   const activeTitle = pageTitles[pathname] || links[0]?.label || "";
   const isAdminDashboard = user.role === ROLES.ADMIN && pathname === "/admin/dashboard";
@@ -206,6 +207,9 @@ function OperationsShell({ user, pathname, navigate, onRoleChange, notify, child
             <span className={`environment-pill${demoMode ? "" : " environment-pill-live"}`}><i /> {demoMode ? "MOCK DATA" : "LIVE API"}</span>
             <NotificationButton notify={notify} />
             {demoMode && <RolePicker user={user} onChange={onRoleChange} compact />}
+            <button className="button button-secondary button-small sign-out-button" onClick={onLogout} disabled={logoutLoading}>
+              <LogOut size={14} /> {logoutLoading ? "Signing out…" : "Sign out"}
+            </button>
           </div>
         </header>
         <main className="portal-content">{children}</main>
@@ -230,6 +234,22 @@ function AuthScreen({ onLogin, error, loading }) {
         <FormField label="Work email"><input name="email" type="email" autoComplete="username" required placeholder="you@company.com" /></FormField>
         <FormField label="Password"><input name="password" type="password" autoComplete="current-password" required /></FormField>
         <button className="button button-primary auth-submit" disabled={loading}>{loading ? "Signing in…" : "Sign in"}</button>
+        <section className="auth-demo" aria-label="Demo sign in">
+          <p>Or continue with a demo account</p>
+          <div className="auth-demo-options">
+            {[ROLES.ADMIN, ROLES.STAFF, ROLES.CUSTOMER].map((role) => (
+              <button
+                key={role}
+                className="button auth-demo-button"
+                type="button"
+                disabled={loading}
+                onClick={() => onLogin({ role })}
+              >
+                {loading ? "Signing in…" : `Continue as ${ROLE_LABELS[role]}`}
+              </button>
+            ))}
+          </div>
+        </section>
         <small className="auth-footnote">Account roles and branch access are supplied by the backend.</small>
       </form>
     </main>
@@ -242,6 +262,7 @@ export default function App() {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [sessionError, setSessionError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
+  const [logoutLoading, setLogoutLoading] = useState(false);
   const [toast, setToast] = useState(null);
   const [toastId, setToastId] = useState(0);
   const [dashboardSearch, setDashboardSearch] = useState("");
@@ -303,6 +324,20 @@ export default function App() {
     }
   }, [navigate]);
 
+  const signOut = useCallback(async () => {
+    setLogoutLoading(true);
+    try {
+      await authService.logout();
+      setUser(null);
+      setSessionError("");
+      navigate("/", true);
+    } catch (error) {
+      notify(error.message || "Could not sign out. Please try again.", "error");
+    } finally {
+      setLogoutLoading(false);
+    }
+  }, [navigate, notify]);
+
   useEffect(() => {
     if (sessionLoading || !user) return;
     const customerPath = pathname === "/" || pathname.startsWith("/my-bookings");
@@ -316,24 +351,24 @@ export default function App() {
   const portal = useMemo(() => {
     if (!user) return null;
     if (user.role === ROLES.CUSTOMER) {
-      return <CustomerPortal user={user} pathname={pathname} navigate={navigate} notify={notify} onRoleChange={changeRole} demoMode={apiMode === "mock"} />;
+      return <CustomerPortal user={user} pathname={pathname} navigate={navigate} notify={notify} onRoleChange={changeRole} onLogout={signOut} logoutLoading={logoutLoading} demoMode={apiMode === "mock"} />;
     }
     if (user.role === ROLES.STAFF) {
       return (
-        <OperationsShell user={user} pathname={pathname} navigate={navigate} onRoleChange={changeRole} notify={notify} demoMode={apiMode === "mock"}>
+        <OperationsShell user={user} pathname={pathname} navigate={navigate} onRoleChange={changeRole} onLogout={signOut} logoutLoading={logoutLoading} notify={notify} demoMode={apiMode === "mock"}>
           <StaffPortal user={user} pathname={pathname} navigate={navigate} notify={notify} />
         </OperationsShell>
       );
     }
     return (
-      <OperationsShell user={user} pathname={pathname} navigate={navigate} onRoleChange={changeRole} notify={notify} demoMode={apiMode === "mock"} dashboardSearch={dashboardSearch} onDashboardSearchChange={setDashboardSearch}>
+      <OperationsShell user={user} pathname={pathname} navigate={navigate} onRoleChange={changeRole} onLogout={signOut} logoutLoading={logoutLoading} notify={notify} demoMode={apiMode === "mock"} dashboardSearch={dashboardSearch} onDashboardSearchChange={setDashboardSearch}>
         <AdminPortal user={user} pathname={pathname} navigate={navigate} notify={notify} dashboardSearch={dashboardSearch} />
       </OperationsShell>
     );
   }, [user, pathname, navigate, notify, changeRole, apiMode, dashboardSearch]);
 
   if (sessionLoading) return <div className="app-loading"><span className="loading-mark">P</span><p>Opening Playfield…</p></div>;
-  if (!user && apiMode === "live") return <AuthScreen onLogin={signIn} error={sessionError} loading={loginLoading} />;
+  if (!user) return <AuthScreen onLogin={signIn} error={sessionError} loading={loginLoading} />;
   if (sessionError) return <main className="fatal-error"><h1>Couldn't open the demo</h1><p>{sessionError}</p><button className="button button-primary" onClick={() => window.location.reload()}>Reload demo</button></main>;
   return (
     <>

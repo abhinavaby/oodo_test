@@ -47,6 +47,10 @@ input, select { color: var(--ink); }
 .auth-card h1 { margin: 0; color: #283c2e; font: 700 25px var(--font-display); letter-spacing: -.6px; }
 .auth-description { margin: -7px 0 4px; color: #87948a; font-size: 11px; line-height: 1.55; }
 .auth-submit { width: 100%; margin-top: 3px; }
+.auth-demo { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid #e8eee7; }
+.auth-demo > p { margin: 0; color: #68776b; font-size: 12px; text-align: center; }
+.auth-demo-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.auth-demo-button { min-height: 38px; padding: 7px 5px; color: #385641; font-size: 11px; line-height: 1.3; }
 .auth-footnote { color: #98a39a; font-size: 9px; line-height: 1.5; text-align: center; }
 .auth-error { padding: 9px; border: 1px solid #efd6d2; border-radius: 6px; background: #fff7f5; color: #9f554c; font-size: 10px; }
 
@@ -148,6 +152,8 @@ input, select { color: var(--ink); }
 .role-picker > svg { position: absolute; right: 8px; color: #8d9990; pointer-events: none; }
 .role-picker-compact select { min-width: 120px; padding-top: 7px; padding-bottom: 7px; }
 .notification-wrap { position: relative; }
+.sign-out-button, .customer-sign-out { flex: 0 0 auto; white-space: nowrap; }
+.sign-out-button svg { flex: 0 0 auto; }
 .notification-button { width: 32px; height: 32px; border-color: #edf0ec; background: white; }
 .notification-count { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; min-width: 15px; height: 15px; padding: 0 3px; border: 2px solid white; border-radius: 99px; background: #cc705a; color: white; font-size: 8px; }
 .notification-popover { position: absolute; top: 43px; right: -45px; z-index: 10; width: min(330px, calc(100vw - 32px)); padding: 9px; border: 1px solid var(--line); border-radius: 10px; background: white; box-shadow: 0 12px 34px rgba(28, 48, 34, .15); }
@@ -661,6 +667,7 @@ input, select { color: var(--ink); }
   .customer-nav { gap: 12px; }
   .customer-nav button { font-size: 9px; }
   .customer-header-right { gap: 4px; }
+  .customer-sign-out { min-height: 29px; padding: 0 7px; font-size: 9px; }
   .customer-user > span:nth-child(2) { display: none; }
   .customer-role select { min-width: 29px; width: 29px; }
   .customer-hero { grid-template-columns: 1fr; min-height: 595px; padding: 43px 24px 53px; }
