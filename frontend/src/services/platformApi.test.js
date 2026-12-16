@@ -24,6 +24,7 @@ const {
   ServiceError,
 } = await import("./platformApi.js");
 const { localDate, ROLES } = await import("../domain/business.js");
+const { createInitialState } = await import("../data/mockData.js");
 
 test("customer booking, branch operations, price snapshots and mock refunds stay consistent", async () => {
   const tomorrow = localDate(1);
@@ -153,4 +154,22 @@ test("customer booking, branch operations, price snapshots and mock refunds stay
   assert.equal(refunded.status, "completed", "refunds do not change booking state");
   assert.equal(refunded.paymentStatus, "refunded");
   assert.equal((await analyticsService.summary()).data.completedSessions, 1);
+});
+
+test("legacy persisted state is upgraded with missing business settings", async () => {
+  const legacyState = createInitialState();
+  delete legacyState.businessSettings;
+  localStorage.clear();
+  localStorage.setItem("playfield.mock-business.v1", JSON.stringify(legacyState));
+  localStorage.setItem("playfield.demo-session.v1", JSON.stringify({ userId: "usr-admin", role: ROLES.ADMIN }));
+
+  const { settingsService: legacySettingsService } = await import("./platformApi.js?legacy-settings-test");
+  const response = await legacySettingsService.get();
+
+  assert.equal(response.data.businessName, "Playfield Sports");
+  assert.equal(response.data.timezone, "Asia/Kolkata");
+  assert.deepEqual(
+    JSON.parse(localStorage.getItem("playfield.mock-business.v1")).businessSettings,
+    response.data,
+  );
 });

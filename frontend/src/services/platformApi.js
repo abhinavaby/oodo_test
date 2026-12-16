@@ -42,8 +42,9 @@ function loadState() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     return state;
   }
+  let storedState;
   try {
-    return JSON.parse(raw);
+    storedState = JSON.parse(raw);
   } catch {
     throw new ServiceError(
       "Saved demo data could not be read. Clear the Playfield demo data in browser storage and reload.",
@@ -51,6 +52,26 @@ function loadState() {
       "PERSISTENCE_ERROR",
     );
   }
+  if (!storedState || typeof storedState !== "object" || Array.isArray(storedState)) {
+    throw new ServiceError(
+      "Saved demo data has an unsupported format. Clear the Playfield demo data in browser storage and reload.",
+      500,
+      "PERSISTENCE_ERROR",
+    );
+  }
+  const defaults = createInitialState();
+  const storedSettings = storedState.businessSettings;
+  const mergedState = {
+    ...defaults,
+    ...storedState,
+    businessSettings: {
+      ...defaults.businessSettings,
+      ...(storedSettings && typeof storedSettings === "object" && !Array.isArray(storedSettings) ? storedSettings : {}),
+    },
+  };
+  const serializedState = JSON.stringify(mergedState);
+  if (serializedState !== raw) localStorage.setItem(STORAGE_KEY, serializedState);
+  return mergedState;
 }
 
 let state;

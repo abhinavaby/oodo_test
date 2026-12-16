@@ -13,6 +13,7 @@ import {
   Power,
   Plus,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   Users,
   WalletCards,
@@ -471,6 +472,14 @@ export default function AdminPortal({ pathname, navigate, notify }) {
 
   if (pathname === "/admin/settings") {
     const settings = data.settings;
+    if (!settings) {
+      return (
+        <div className="error-panel" role="alert">
+          <div><h2>Business settings are unavailable</h2><p>Refresh the view or check the backend response for this configuration.</p></div>
+          <button className="button button-secondary" onClick={refresh}>Try again</button>
+        </div>
+      );
+    }
     return (
       <>
         <PageHeading eyebrow="COMPANY · CONFIGURATION" title="Business settings" description="Company details and booking policy defaults for the prototype environment." />
