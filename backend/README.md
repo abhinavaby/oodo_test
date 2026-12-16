@@ -12,7 +12,7 @@ health/readiness endpoints. The API is served under `/api/v1`.
 ## Run locally (PowerShell)
 
 ```powershell
-cd "C:\files\New folder\oodo_test\quickcourt_api"
+cd "C:\files\New folder\oodo_test\backend"
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt

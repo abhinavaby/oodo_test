@@ -35,7 +35,7 @@ Connect your preferred on-device model in `ai-service/app.py`.
 
 ## QuickCourt API foundation
 
-The FastAPI/PostgreSQL backend foundation is in `quickcourt_api/`. Its setup,
-migrations, authentication endpoints, and tests are documented in
-[`quickcourt_api/README.md`](quickcourt_api/README.md). It runs separately from
-the existing taskboard Express API.
+The FastAPI/PostgreSQL backend foundation and the existing Express API are in
+`backend/`. QuickCourt setup, migrations, authentication endpoints, and tests
+are documented in [`backend/README.md`](backend/README.md). Run the FastAPI
+service separately from the taskboard Express API.
