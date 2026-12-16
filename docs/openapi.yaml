@@ -1,0 +1,1506 @@
+openapi: 3.1.0
+info:
+  title: Playfield Sports Clubs API
+  version: 1.0.0
+  description: |
+    Backend contract for the Playfield customer booking, staff operations, and
+    company administration frontends. Amounts in this development prototype
+    are whole currency units (for example 2200 means INR 2,200); live
+    implementations must select and document one exact money representation.
+    Mock payments/refunds are development-only and must never be treated as
+    real money.
+servers:
+  - url: http://localhost:3001/api/v1
+    description: Local API origin; configure the Vite proxy to this host
+security:
+  - sessionCookie: []
+tags:
+  - name: Authentication
+  - name: Discovery
+  - name: Bookings
+  - name: People
+  - name: Payments
+  - name: Sessions
+  - name: Maintenance
+  - name: Operations
+  - name: Company
+paths:
+  /auth/login:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Sign in with an organization account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+            example:
+              email: nisha@playfield.example
+              password: "example-password"
+      responses:
+        "200":
+          description: Authenticated user; the session is established in an HttpOnly cookie.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [user]
+                        properties:
+                          user: { $ref: "#/components/schemas/User" }
+              example:
+                data:
+                  user:
+                    id: usr-staff-1
+                    name: Nisha Rao
+                    email: nisha@playfield.example
+                    role: staff
+                    avatar: NR
+                    active: true
+                    branchIds: [br-koramangala, br-hsr]
+                meta: { requestId: req_01, generatedAt: "2026-12-16T08:00:00Z" }
+          headers:
+            Set-Cookie:
+              description: HttpOnly, SameSite session cookie; use Secure in production.
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /auth/demo-login:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Select a seeded demo account
+      description: Development-only convenience endpoint. Disable it in production. Sets the same HttpOnly session cookie as the regular sign-in endpoint.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { $ref: "#/components/schemas/Role" }
+                email: { type: string, format: email }
+            example: { role: staff }
+      responses:
+        "200":
+          description: Demo user; a development-only HttpOnly session cookie is set.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/User" }
+          headers:
+            Set-Cookie:
+              description: HttpOnly session cookie; Secure is required in production.
+              schema: { type: string }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /auth/session:
+    get:
+      tags: [Authentication]
+      summary: Return the current authenticated user
+      responses:
+        "200":
+          description: Current user and their authorized branch assignments
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Revoke the current session
+      responses:
+        "200":
+          description: Session revoked
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          signedOut: { type: boolean, const: true }
+  /branches:
+    get:
+      tags: [Discovery, Company]
+      summary: List branches visible to the caller
+      description: Admins see all branches, staff see assigned branches, and customers can discover active public branches.
+      responses:
+        "200":
+          description: Branch collection
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/Branch" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Company]
+      summary: Create a branch
+      description: Administrator only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, city]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                city: { type: string, minLength: 1 }
+                address: { type: string }
+                phone: { type: string }
+                timezone: { type: string, example: Asia/Kolkata }
+      responses:
+        "201":
+          description: Branch created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Branch" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /branches/{branchId}:
+    parameters:
+      - $ref: "#/components/parameters/BranchId"
+    patch:
+      tags: [Company]
+      summary: Update branch details
+      description: Administrator only. Branch identity and timezone changes should be audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 1 }
+                city: { type: string, minLength: 1 }
+                address: { type: string }
+                phone: { type: string }
+                timezone: { type: string }
+                active: { type: boolean }
+      responses:
+        "200":
+          description: Updated branch
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Branch" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /sports:
+    get:
+      tags: [Discovery]
+      security: []
+      summary: List supported sports
+      responses:
+        "200":
+          description: Sport catalog
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/Sport" }
+  /facilities:
+    get:
+      tags: [Discovery, Company]
+      summary: List bookable facilities
+      parameters:
+        - in: query
+          name: branchId
+          schema: { type: string }
+        - in: query
+          name: sportId
+          schema: { type: string }
+      responses:
+        "200":
+          description: Facility collection with branch and sport information
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/FacilityView" }
+    post:
+      tags: [Company]
+      summary: Create a facility
+      description: Administrator only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branchId, sportId, name, hourlyRate]
+              properties:
+                branchId: { type: string }
+                sportId: { type: string }
+                name: { type: string, minLength: 1 }
+                surface: { type: string }
+                capacity: { type: integer, minimum: 1 }
+                hourlyRate: { type: number, exclusiveMinimum: 0 }
+                slotMinutes: { type: integer, minimum: 15, default: 60 }
+                bufferMinutes: { type: integer, minimum: 0, default: 10 }
+                operatingHours: { $ref: "#/components/schemas/OperatingHours" }
+      responses:
+        "201":
+          description: Facility created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Facility" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /facilities/{facilityId}:
+    parameters:
+      - $ref: "#/components/parameters/FacilityId"
+    patch:
+      tags: [Company]
+      summary: Update facility details, price or bookable state
+      description: Administrator only. New prices affect new quotes. Existing confirmed bookings retain their stored amount snapshot.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: { type: string }
+                surface: { type: string }
+                capacity: { type: integer, minimum: 1 }
+                hourlyRate: { type: number, exclusiveMinimum: 0 }
+                enabled: { type: boolean }
+                bufferMinutes: { type: integer, minimum: 0 }
+                slotMinutes: { type: integer, minimum: 15, maximum: 360 }
+                operatingHours: { $ref: "#/components/schemas/OperatingHours" }
+      responses:
+        "200":
+          description: Updated facility
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Facility" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /availability:
+    get:
+      tags: [Discovery]
+      summary: Calculate available bookable slots
+      description: Availability is derived from facility operating hours, slot duration, active bookings, unexpired holds, scheduled maintenance blocks and reset buffers. Do not treat this response as a reservation; recheck atomically when creating a booking.
+      parameters:
+        - in: query
+          name: date
+          required: true
+          schema: { type: string, format: date }
+        - in: query
+          name: branchId
+          schema: { type: string }
+        - in: query
+          name: sportId
+          schema: { type: string }
+        - in: query
+          name: facilityId
+          schema: { type: string }
+      responses:
+        "200":
+          description: Facilities and currently available slots
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/AvailabilityFacility" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /availability/holds:
+    post:
+      tags: [Discovery, Bookings]
+      summary: Temporarily hold an available customer slot
+      description: Customer only. Atomically recheck availability and create a five-minute hold. A hold is not a confirmed booking and must expire automatically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facilityId, date, start]
+              properties:
+                facilityId: { type: string }
+                date: { type: string, format: date }
+                start: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+            example: { facilityId: fac-turf-01, date: "2026-12-17", start: "18:00" }
+      responses:
+        "201":
+          description: Temporary hold created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AvailabilityHold" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /availability/holds/{holdId}:
+    parameters:
+      - in: path
+        name: holdId
+        required: true
+        schema: { type: string }
+    delete:
+      tags: [Discovery, Bookings]
+      summary: Release the current customer's temporary slot hold
+      responses:
+        "200":
+          description: Hold released
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          released: { type: boolean }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /bookings:
+    get:
+      tags: [Bookings]
+      summary: List bookings within the caller's scope
+      description: Customers receive their own records; staff receive only records in assigned branches; administrators receive company-wide records.
+      parameters:
+        - in: query
+          name: branchId
+          schema: { type: string }
+        - in: query
+          name: facilityId
+          schema: { type: string }
+        - in: query
+          name: date
+          schema: { type: string, format: date }
+        - in: query
+          name: status
+          schema: { $ref: "#/components/schemas/BookingStatus" }
+        - in: query
+          name: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Bookings and related display details
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/BookingView" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Bookings]
+      summary: Reserve an available slot for the current customer
+      description: The server must atomically validate and consume the caller's slot hold. Mock payment status is distinct from booking status.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facilityId, date, start]
+              properties:
+                facilityId: { type: string }
+                date: { type: string, format: date }
+                start: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+                holdId: { type: string }
+                customerName: { type: string }
+                customerEmail: { type: string, format: email }
+                customerPhone: { type: string }
+            example:
+              facilityId: fac-turf-01
+              date: "2026-12-17"
+              start: "18:00"
+              customerName: Priya Menon
+              customerEmail: priya@example.test
+              customerPhone: "+91 98450 23110"
+      responses:
+        "201":
+          description: Confirmed booking with clearly marked simulated payment
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [booking, payment, customer, facility]
+                        properties:
+                          booking: { $ref: "#/components/schemas/Booking" }
+                          payment: { $ref: "#/components/schemas/Payment" }
+                          customer: { $ref: "#/components/schemas/Customer" }
+                          facility: { $ref: "#/components/schemas/Facility" }
+              example:
+                data:
+                  booking:
+                    id: bk_a90f
+                    reference: PF-A90F
+                    customerId: cus-priya
+                    facilityId: fac-turf-01
+                    branchId: br-koramangala
+                    sportId: football
+                    date: "2026-12-17"
+                    scheduledStart: "2026-12-17T18:00:00+05:30"
+                    scheduledEnd: "2026-12-17T19:00:00+05:30"
+                    actualStart: null
+                    actualEnd: null
+                    status: confirmed
+                    paymentStatus: paid
+                    amount: 2530
+                    currency: INR
+                    source: online
+                  payment:
+                    id: pay_a90f
+                    bookingId: bk_a90f
+                    amount: 2530
+                    currency: INR
+                    status: paid
+                    provider: mock
+                    environment: development
+                    paidAt: "2026-12-16T08:00:00Z"
+                  customer: { id: cus-priya, name: Priya Menon, email: priya@example.test, phone: "+91 98450 23110" }
+                  facility: { id: fac-turf-01, name: "The Foundry · Pitch 01", hourlyRate: 2200 }
+                meta: { requestId: req_02, generatedAt: "2026-12-16T08:00:00Z" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /bookings/walk-ins:
+    post:
+      tags: [Bookings]
+      summary: Create a walk-in booking
+      description: Staff may book only at an assigned branch. Payment records created by the prototype remain development mocks.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facilityId, date, start, customerName]
+              properties:
+                facilityId: { type: string }
+                date: { type: string, format: date }
+                start: { type: string }
+                customerName: { type: string, minLength: 1 }
+                customerEmail: { type: string, format: email }
+                customerPhone: { type: string }
+      responses:
+        "201":
+          description: Walk-in booking created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          booking: { $ref: "#/components/schemas/Booking" }
+                          customer: { $ref: "#/components/schemas/Customer" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /bookings/{bookingId}:
+    parameters:
+      - $ref: "#/components/parameters/BookingId"
+    patch:
+      tags: [Bookings]
+      summary: Apply an allowed booking status transition
+      description: Staff and admins may cancel or mark a no-show according to the transition table. Check-in and completion must use their dedicated endpoints so actual session timestamps are recorded. Payment status is not changed by a booking cancellation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/BookingStatus" }
+                note: { type: string, maxLength: 500 }
+            example: { status: cancelled, note: "Customer requested cancellation" }
+      responses:
+        "200":
+          description: Updated booking
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Booking" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /bookings/{bookingId}/check-in:
+    parameters:
+      - $ref: "#/components/parameters/BookingId"
+    post:
+      tags: [Bookings, Sessions]
+      summary: Check in a confirmed booking and start its session
+      description: Creates the active session and records actualStart without changing scheduledStart or scheduledEnd.
+      responses:
+        "200":
+          description: Booking and active session
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          booking: { $ref: "#/components/schemas/Booking" }
+                          session: { $ref: "#/components/schemas/Session" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /customers:
+    get:
+      tags: [People]
+      summary: Search customers visible to the caller
+      description: Staff results are scoped to assigned branches; administrators can search the company directory.
+      parameters:
+        - in: query
+          name: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Customer directory entries with booking counts
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/Customer" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /staff:
+    get:
+      tags: [People]
+      summary: List staff with branch assignments
+      description: Administrator only.
+      responses:
+        "200":
+          description: Staff directory and assignments
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/StaffMember" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [People, Company]
+      summary: Create a staff account
+      description: Administrator only. Creates an active staff identity without a password; production onboarding should use a secure invitation flow. Assign branch access separately.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                email: { type: string, format: email }
+      responses:
+        "201":
+          description: Staff identity created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/User" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /staff/{staffId}:
+    parameters:
+      - in: path
+        name: staffId
+        required: true
+        schema: { type: string }
+    patch:
+      tags: [People, Company]
+      summary: Activate or deactivate a staff account
+      description: Administrator only. Staff role and identity fields cannot be changed through this operation. Changes must be audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [active]
+              properties:
+                active: { type: boolean }
+      responses:
+        "200":
+          description: Updated staff member
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StaffMember" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /staff/assignments:
+    post:
+      tags: [People, Company]
+      summary: Assign staff to a branch
+      description: Administrator only. The backend must enforce unique user/branch assignments and record an audit event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, branchId]
+              properties:
+                userId: { type: string }
+                branchId: { type: string }
+                title: { type: string }
+      responses:
+        "201":
+          description: Assignment created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StaffAssignment" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /staff/assignments/{assignmentId}:
+    parameters:
+      - in: path
+        name: assignmentId
+        required: true
+        schema: { type: string }
+    delete:
+      tags: [People, Company]
+      summary: Remove a staff branch assignment
+      description: Administrator only. Apply immediately to subsequent branch-scoped requests and audit the change.
+      responses:
+        "200":
+          description: Assignment removed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StaffAssignment" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /payments:
+    get:
+      tags: [Payments]
+      summary: List payment records
+      description: Administrator only. Payment results include booking and customer display data and refund totals. Treat provider=mock/environment=development as non-financial test data.
+      parameters:
+        - in: query
+          name: status
+          schema: { $ref: "#/components/schemas/PaymentStatus" }
+      responses:
+        "200":
+          description: Payment ledger
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/PaymentView" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /payments/{paymentId}/refunds:
+    parameters:
+      - in: path
+        name: paymentId
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Payments]
+      summary: Issue a refund
+      description: Administrator only. Validate the refundable remainder atomically. Update paymentStatus while preserving booking status. Development mock refunds must never call a real processor.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { type: integer, exclusiveMinimum: 0, description: Whole currency units in the current frontend prototype. }
+                reason: { type: string, maxLength: 500 }
+            example: { amount: 500, reason: Customer request }
+      responses:
+        "201":
+          description: Refund record
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Refund" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /sessions:
+    get:
+      tags: [Sessions]
+      summary: List active and historical sessions in caller scope
+      responses:
+        "200":
+          description: Session collection
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/SessionView" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /sessions/{sessionId}/complete:
+    parameters:
+      - in: path
+        name: sessionId
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Sessions]
+      summary: Complete an active session
+      description: Records actualEnd on the session and booking. Scheduled times stay unchanged and completed sessions no longer block future availability.
+      responses:
+        "200":
+          description: Completed session and booking
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          session: { $ref: "#/components/schemas/Session" }
+                          booking: { $ref: "#/components/schemas/Booking" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /maintenance:
+    get:
+      tags: [Maintenance]
+      summary: List maintenance blocks in caller scope
+      responses:
+        "200":
+          description: Maintenance windows
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/MaintenanceView" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Maintenance]
+      summary: Schedule facility maintenance
+      description: Staff may create blocks only in assigned branches; admins may create company-wide blocks. Reject a block that overlaps a confirmed or active booking, then recalculate availability.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facilityId, startAt, endAt, reason]
+              properties:
+                facilityId: { type: string }
+                startAt: { type: string, format: date-time }
+                endAt: { type: string, format: date-time }
+                reason: { type: string, minLength: 1, maxLength: 120 }
+            example:
+              facilityId: fac-tennis-02
+              startAt: "2026-12-17T08:00:00+05:30"
+              endAt: "2026-12-17T10:00:00+05:30"
+              reason: Court resurfacing
+      responses:
+        "201":
+          description: Maintenance block created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/MaintenanceBlock" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /maintenance/{maintenanceId}/cancel:
+    parameters:
+      - in: path
+        name: maintenanceId
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Maintenance]
+      summary: Cancel a scheduled maintenance block
+      responses:
+        "200":
+          description: Cancelled maintenance block
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/MaintenanceBlock" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /notifications:
+    get:
+      tags: [Operations]
+      summary: List notifications for the current user
+      responses:
+        "200":
+          description: Current user's notifications
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/Notification" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /notifications/{notificationId}:
+    parameters:
+      - in: path
+        name: notificationId
+        required: true
+        schema: { type: string }
+    patch:
+      tags: [Operations]
+      summary: Mark a notification as read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [read]
+              properties:
+                read: { type: boolean, const: true }
+      responses:
+        "200":
+          description: Updated notification
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Notification" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /audit-logs:
+    get:
+      tags: [Operations, Company]
+      summary: List company audit events
+      description: Administrator only. Results are immutable actor/action records, newest first; support optional text search.
+      parameters:
+        - in: query
+          name: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Audit log entries
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/AuditLog" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /analytics/summary:
+    get:
+      tags: [Company]
+      summary: Get company-wide metrics and recent activity
+      description: Administrator only. Clearly label simulated payment and analytics figures in the UI.
+      responses:
+        "200":
+          description: Overview metrics
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AnalyticsSummary" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /settings:
+    get:
+      tags: [Company]
+      summary: Read business settings
+      description: Administrator only.
+      responses:
+        "200":
+          description: Business settings
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/BusinessSettings" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    patch:
+      tags: [Company]
+      summary: Update business settings
+      description: Administrator only. Validate all policy values and audit changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                businessName: { type: string, minLength: 1 }
+                supportEmail: { type: string, format: email }
+                currency: { type: string, minLength: 3, maxLength: 3 }
+                timezone: { type: string }
+                cancellationWindowHours: { type: integer, minimum: 0, maximum: 168 }
+                defaultBufferMinutes: { type: integer, minimum: 0, maximum: 120 }
+      responses:
+        "200":
+          description: Updated business settings
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/BusinessSettings" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: playfield_session
+  parameters:
+    BranchId:
+      in: path
+      name: branchId
+      required: true
+      schema: { type: string }
+    FacilityId:
+      in: path
+      name: facilityId
+      required: true
+      schema: { type: string }
+    BookingId:
+      in: path
+      name: bookingId
+      required: true
+      schema: { type: string }
+  responses:
+    Unauthorized:
+      description: Missing, expired, or invalid authentication
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example:
+            error: { code: UNAUTHENTICATED, message: Sign in to continue. }
+            meta: { requestId: req_03, generatedAt: "2026-12-16T08:00:00Z" }
+    Forbidden:
+      description: Role or branch scope does not permit the operation
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example:
+            error: { code: FORBIDDEN, message: You do not have permission to perform this action. }
+            meta: { requestId: req_04, generatedAt: "2026-12-16T08:00:00Z" }
+    NotFound:
+      description: Resource not found in the caller's authorized scope
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example:
+            error: { code: NOT_FOUND, message: Booking not found. }
+            meta: { requestId: req_05, generatedAt: "2026-12-16T08:00:00Z" }
+    Conflict:
+      description: State transition, slot, maintenance, or payment conflict
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example:
+            error: { code: SLOT_UNAVAILABLE, message: That time is no longer available. Choose another slot. }
+            meta: { requestId: req_06, generatedAt: "2026-12-16T08:00:00Z" }
+    ValidationError:
+      description: Request input failed validation
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example:
+            error: { code: VALIDATION_ERROR, message: Facility, date and time are required. }
+            meta: { requestId: req_07, generatedAt: "2026-12-16T08:00:00Z" }
+  schemas:
+    Envelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: {}
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    ResponseMeta:
+      type: object
+      required: [requestId, generatedAt]
+      properties:
+        requestId: { type: string }
+        generatedAt: { type: string, format: date-time }
+        environment: { type: string, enum: [development, production] }
+    ErrorEnvelope:
+      type: object
+      required: [error, meta]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: { type: array, items: { type: object } }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+    Role:
+      type: string
+      enum: [admin, staff, customer]
+    User:
+      type: object
+      required: [id, name, email, role, active]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: "#/components/schemas/Role" }
+        avatar: { type: string }
+        active: { type: boolean }
+        branchIds: { type: array, items: { type: string } }
+    Branch:
+      type: object
+      required: [id, name, city, timezone, active]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        city: { type: string }
+        address: { type: string }
+        phone: { type: string }
+        timezone: { type: string }
+        active: { type: boolean }
+        facilityCount: { type: integer }
+    Sport:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        icon: { type: string }
+        accent: { type: string }
+    OperatingHours:
+      type: object
+      required: [open, close]
+      properties:
+        open: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        close: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+    Facility:
+      type: object
+      required: [id, branchId, sportId, name, hourlyRate, currency, slotMinutes, bufferMinutes, operatingHours, enabled]
+      properties:
+        id: { type: string }
+        branchId: { type: string }
+        sportId: { type: string }
+        name: { type: string }
+        surface: { type: string }
+        capacity: { type: integer }
+        hourlyRate: { type: number, minimum: 0 }
+        currency: { type: string, example: INR }
+        slotMinutes: { type: integer }
+        bufferMinutes: { type: integer }
+        operatingHours: { $ref: "#/components/schemas/OperatingHours" }
+        enabled: { type: boolean }
+    FacilityView:
+      allOf:
+        - $ref: "#/components/schemas/Facility"
+        - type: object
+          properties:
+            branch: { $ref: "#/components/schemas/Branch" }
+            sport: { $ref: "#/components/schemas/Sport" }
+            maintenanceCount: { type: integer }
+    PricingRule:
+      type: object
+      required: [id, facilityId, name, days, startTime, endTime, multiplier]
+      properties:
+        id: { type: string }
+        facilityId: { type: string }
+        name: { type: string }
+        days: { type: array, items: { type: integer, minimum: 0, maximum: 6 } }
+        startTime: { type: string }
+        endTime: { type: string }
+        multiplier: { type: number, exclusiveMinimum: 0 }
+    AvailabilitySlot:
+      type: object
+      required: [start, end, amount, currency]
+      properties:
+        start: { type: string, example: "18:00" }
+        end: { type: string, example: "19:00" }
+        amount: { type: integer, description: Whole currency units in the current frontend prototype. }
+        currency: { type: string }
+    AvailabilityHold:
+      type: object
+      required: [id, facilityId, branchId, userId, date, startAt, endAt, expiresAt]
+      properties:
+        id: { type: string }
+        facilityId: { type: string }
+        branchId: { type: string }
+        userId: { type: string }
+        date: { type: string, format: date }
+        start: { type: string }
+        startAt: { type: string, format: date-time }
+        endAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+    AvailabilityFacility:
+      type: object
+      required: [facility, branch, sport, slots]
+      properties:
+        facility: { $ref: "#/components/schemas/Facility" }
+        branch: { $ref: "#/components/schemas/Branch" }
+        sport: { $ref: "#/components/schemas/Sport" }
+        slots:
+          type: array
+          items: { $ref: "#/components/schemas/AvailabilitySlot" }
+    Customer:
+      type: object
+      required: [id, name, email, joinedAt]
+      properties:
+        id: { type: string }
+        userId: { type: [string, "null"] }
+        name: { type: string }
+        email: { type: string }
+        phone: { type: string }
+        joinedAt: { type: string, format: date }
+        bookingCount: { type: integer }
+    BookingStatus:
+      type: string
+      enum: [pending, confirmed, checked_in, completed, cancelled, no_show]
+    PaymentStatus:
+      type: string
+      enum: [pending, paid, partially_refunded, refunded, failed]
+    Booking:
+      type: object
+      required: [id, reference, customerId, facilityId, branchId, sportId, date, scheduledStart, scheduledEnd, status, paymentStatus, amount, currency, source]
+      properties:
+        id: { type: string }
+        reference: { type: string }
+        customerId: { type: string }
+        facilityId: { type: string }
+        branchId: { type: string }
+        sportId: { type: string }
+        date: { type: string, format: date }
+        scheduledStart: { type: string, format: date-time }
+        scheduledEnd: { type: string, format: date-time }
+        actualStart: { type: [string, "null"], format: date-time }
+        actualEnd: { type: [string, "null"], format: date-time }
+        status: { $ref: "#/components/schemas/BookingStatus" }
+        paymentStatus: { $ref: "#/components/schemas/PaymentStatus" }
+        amount: { type: integer, minimum: 0, description: Whole currency units in the current frontend prototype; immutable price snapshot. }
+        currency: { type: string }
+        createdAt: { type: string, format: date-time }
+        source: { type: string, enum: [online, walk_in] }
+    BookingView:
+      allOf:
+        - $ref: "#/components/schemas/Booking"
+        - type: object
+          properties:
+            customer: { $ref: "#/components/schemas/Customer" }
+            facility: { $ref: "#/components/schemas/Facility" }
+            branch: { $ref: "#/components/schemas/Branch" }
+    Payment:
+      type: object
+      required: [id, bookingId, amount, currency, status, provider, environment]
+      properties:
+        id: { type: string }
+        bookingId: { type: string }
+        amount: { type: integer, minimum: 0, description: Whole currency units in the current frontend prototype. }
+        currency: { type: string }
+        status: { $ref: "#/components/schemas/PaymentStatus" }
+        provider: { type: string, enum: [mock, configured-provider] }
+        environment: { type: string, enum: [development, production] }
+        paidAt: { type: [string, "null"], format: date-time }
+    PaymentView:
+      allOf:
+        - $ref: "#/components/schemas/Payment"
+        - type: object
+          properties:
+            refundAmount: { type: number, minimum: 0 }
+            refunds: { type: array, items: { $ref: "#/components/schemas/Refund" } }
+            booking: { $ref: "#/components/schemas/Booking" }
+            customer: { $ref: "#/components/schemas/Customer" }
+    Refund:
+      type: object
+      required: [id, paymentId, bookingId, amount, currency, reason, status, provider, environment, createdAt]
+      properties:
+        id: { type: string }
+        paymentId: { type: string }
+        bookingId: { type: string }
+        amount: { type: integer, exclusiveMinimum: 0, description: Whole currency units in the current frontend prototype. }
+        currency: { type: string }
+        reason: { type: string }
+        status: { type: string, enum: [succeeded, failed] }
+        provider: { type: string, enum: [mock, configured-provider] }
+        environment: { type: string, enum: [development, production] }
+        createdAt: { type: string, format: date-time }
+    Session:
+      type: object
+      required: [id, bookingId, facilityId, status, scheduledStart, scheduledEnd]
+      properties:
+        id: { type: string }
+        bookingId: { type: string }
+        facilityId: { type: string }
+        status: { type: string, enum: [active, completed] }
+        scheduledStart: { type: string, format: date-time }
+        scheduledEnd: { type: string, format: date-time }
+        actualStart: { type: [string, "null"], format: date-time }
+        actualEnd: { type: [string, "null"], format: date-time }
+    SessionView:
+      allOf:
+        - $ref: "#/components/schemas/Session"
+        - type: object
+          properties:
+            booking: { $ref: "#/components/schemas/BookingView" }
+            facility: { $ref: "#/components/schemas/Facility" }
+    StaffAssignment:
+      type: object
+      required: [id, userId, branchId, title]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        branchId: { type: string }
+        title: { type: string }
+        branch: { $ref: "#/components/schemas/Branch" }
+    StaffMember:
+      allOf:
+        - $ref: "#/components/schemas/User"
+        - type: object
+          properties:
+            assignments: { type: array, items: { $ref: "#/components/schemas/StaffAssignment" } }
+    MaintenanceBlock:
+      type: object
+      required: [id, facilityId, branchId, startAt, endAt, reason, status, createdBy, createdAt]
+      properties:
+        id: { type: string }
+        facilityId: { type: string }
+        branchId: { type: string }
+        startAt: { type: string, format: date-time }
+        endAt: { type: string, format: date-time }
+        reason: { type: string }
+        status: { type: string, enum: [scheduled, cancelled] }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+    MaintenanceView:
+      allOf:
+        - $ref: "#/components/schemas/MaintenanceBlock"
+        - type: object
+          properties:
+            facility: { $ref: "#/components/schemas/Facility" }
+    Notification:
+      type: object
+      required: [id, userId, title, body, createdAt, read]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        title: { type: string }
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+        read: { type: boolean }
+    AuditLog:
+      type: object
+      required: [id, actorId, action, entityType, entityId, occurredAt]
+      properties:
+        id: { type: string }
+        actorId: { type: string }
+        action: { type: string }
+        entityType: { type: string }
+        entityId: { type: string }
+        occurredAt: { type: string, format: date-time }
+        metadata: { type: object, additionalProperties: true }
+        actor: { $ref: "#/components/schemas/User" }
+        category: { type: string, example: audit }
+    AnalyticsSummary:
+      type: object
+      required: [todayBookings, upcomingBookings, completedSessions, activeSessions, branches, facilities, utilization, paidToday, collected, weekly, recentBookings]
+      properties:
+        todayBookings: { type: integer }
+        upcomingBookings: { type: integer }
+        completedSessions: { type: integer }
+        activeSessions: { type: integer }
+        branches: { type: integer }
+        facilities: { type: integer }
+        utilization: { type: number, minimum: 0, maximum: 100 }
+        paidToday: { type: number }
+        collected: { type: number }
+        weekly:
+          type: array
+          items:
+            type: object
+            required: [day, bookings]
+            properties:
+              day: { type: string }
+              bookings: { type: integer }
+        recentBookings: { type: array, items: { $ref: "#/components/schemas/BookingView" } }
+    BusinessSettings:
+      type: object
+      required: [businessName, supportEmail, currency, timezone, cancellationWindowHours, defaultBufferMinutes]
+      properties:
+        businessName: { type: string }
+        supportEmail: { type: string, format: email }
+        currency: { type: string }
+        timezone: { type: string }
+        cancellationWindowHours: { type: integer, minimum: 0, maximum: 168 }
+        defaultBufferMinutes: { type: integer, minimum: 0, maximum: 120 }
