@@ -8,8 +8,8 @@ remain in place and are not required when using mock mode.
 
 ## Run locally
 
-Requirements: Node.js 18+ and Python 3.9+ (Python is only needed to run the
-existing AI-service sample).
+Requirements: Node.js 18+ and Python 3.9+ [Python is only needed to run the
+existing AI-service sample].
 
 Install the existing dependencies:
 
