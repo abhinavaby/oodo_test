@@ -1,0 +1,10 @@
+{
+  "name": "taskboard-starter",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently \"npm --prefix frontend run dev\" \"npm --prefix backend run dev\" \"python ai-service/app.py\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
