@@ -44,21 +44,50 @@ test("customer booking, branch operations, price snapshots and mock refunds stay
   localStorage.setItem("playfield.mock-business.v1", JSON.stringify(storedState));
   const afterExpiry = await availabilityService.search({ facilityId: "fac-turf-01", date: tomorrow });
   assert.ok(afterExpiry.data[0].slots.some((item) => item.start === expiringSlot.start), `expired holds should not block a slot: ${afterExpiry.data[0].slots.map((item) => item.start).join(", ")}`);
-  const slot = footballSlots.data[0].slots.find((item) => item.start === "06:00");
+  const slots = footballSlots.data[0].slots;
+  const slotIndex = slots.findIndex((item, index) => index < slots.length - 1 && item.end === slots[index + 1].start);
+  assert.notEqual(slotIndex, -1, "fixture should expose at least two consecutive slots");
+  const slot = slots[slotIndex];
+  const nextSlot = slots[slotIndex + 1];
   assert.ok(slot);
-  const hold = await availabilityService.createHold({ facilityId: "fac-turf-01", date: tomorrow, start: slot.start });
+  const conflictingHold = await availabilityService.createHold({ facilityId: "fac-turf-01", date: tomorrow, start: nextSlot.start });
+  await assert.rejects(
+    availabilityService.createHold({ facilityId: "fac-turf-01", date: tomorrow, start: slot.start, durationMinutes: 120 }),
+    (error) => error instanceof ServiceError && error.code === "SLOT_UNAVAILABLE",
+  );
+  await availabilityService.releaseHold(conflictingHold.data.id);
+  await assert.rejects(
+    availabilityService.createHold({ facilityId: "fac-turf-01", date: tomorrow, start: slot.start, durationMinutes: 240 }),
+    (error) => error instanceof ServiceError && error.code === "INVALID_DURATION",
+  );
+  const initialHold = await availabilityService.createHold({ facilityId: "fac-turf-01", date: tomorrow, start: slot.start });
+  const hold = await availabilityService.createHold({
+    facilityId: "fac-turf-01",
+    date: tomorrow,
+    start: slot.start,
+    durationMinutes: 120,
+    replaceHoldId: initialHold.data.id,
+  });
+  assert.equal(hold.data.durationMinutes, 120);
+  assert.equal(hold.data.amount, slot.amount * 2);
   const heldAvailability = await availabilityService.search({ facilityId: "fac-turf-01", date: tomorrow });
   assert.equal(heldAvailability.data[0].slots.some((item) => item.start === slot.start), false);
+  assert.equal(heldAvailability.data[0].slots.some((item) => item.start === nextSlot.start), false);
   const created = await bookingService.create({
     facilityId: "fac-turf-01",
     date: tomorrow,
     start: slot.start,
+    durationMinutes: 120,
     holdId: hold.data.id,
     customerName: "Priya Menon",
     customerEmail: "priya.menon@example.test",
   });
   assert.equal(created.data.booking.status, "confirmed");
   assert.equal(created.data.booking.paymentStatus, "paid");
+  assert.equal(created.data.booking.durationMinutes, 120);
+  assert.equal(created.data.booking.scheduledEnd.slice(11, 16), nextSlot.end);
+  assert.equal(created.data.booking.amount, slot.amount * 2);
+  assert.equal(created.data.payment.amount, slot.amount * 2);
   assert.equal(created.data.payment.provider, "mock");
   assert.equal(created.data.payment.environment, "development");
   await assert.rejects(
@@ -111,7 +140,7 @@ test("customer booking, branch operations, price snapshots and mock refunds stay
   const newPrice = await availabilityService.search({ facilityId: "fac-turf-01", date: tomorrow });
   assert.equal(newPrice.data[0].slots.find((item) => item.start === "07:00").amount, 2500);
   const frozenBooking = (await bookingService.list()).data.find((item) => item.id === visibleBooking.id);
-  assert.equal(frozenBooking.amount, slot.amount, "a historical confirmed booking keeps its quoted price");
+  assert.equal(frozenBooking.amount, slot.amount * 2, "a historical confirmed booking keeps its quoted price");
 
   const payment = (await paymentService.list()).data.find((item) => item.bookingId === visibleBooking.id);
   await assert.rejects(

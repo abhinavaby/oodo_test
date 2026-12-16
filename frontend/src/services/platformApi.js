@@ -4,6 +4,7 @@ import {
   AVAILABILITY_HOLD_MINUTES,
   BOOKING_STATUS,
   BOOKING_TRANSITIONS,
+  MAX_BOOKING_DURATION_MINUTES,
   PAYMENT_STATUS,
   ROLES,
   localDate,
@@ -218,6 +219,43 @@ function getAvailability({ date = localDate(), branchId, sportId, facilityId, ig
     });
 }
 
+function getAvailableSlotRange({ date, facilityId, start, durationMinutes, ignoreHoldId }) {
+  const facility = getState().facilities.find((item) => item.id === facilityId);
+  if (!facility) throw new ServiceError("Choose a valid facility.", 404, "FACILITY_NOT_FOUND");
+  const requestedDuration = durationMinutes ?? facility.slotMinutes;
+  if (
+    !Number.isInteger(requestedDuration)
+    || requestedDuration < facility.slotMinutes
+    || requestedDuration > MAX_BOOKING_DURATION_MINUTES
+    || requestedDuration % facility.slotMinutes !== 0
+  ) {
+    throw new ServiceError(
+      `Choose a duration in ${facility.slotMinutes}-minute increments, up to 3 hours.`,
+      400,
+      "INVALID_DURATION",
+    );
+  }
+  const availableSlots = getAvailability({ date, facilityId, ignoreHoldId })[0]?.slots || [];
+  const firstSlotIndex = availableSlots.findIndex((slot) => slot.start === start);
+  const slotCount = requestedDuration / facility.slotMinutes;
+  const selectedSlots = [];
+  let expectedStart = start;
+  for (let index = 0; index < slotCount; index += 1) {
+    const slot = availableSlots[firstSlotIndex + index];
+    if (!slot || slot.start !== expectedStart) {
+      throw new ServiceError("The selected duration is no longer available.", 409, "SLOT_UNAVAILABLE");
+    }
+    selectedSlots.push(slot);
+    expectedStart = slot.end;
+  }
+  return {
+    durationMinutes: requestedDuration,
+    end: selectedSlots[selectedSlots.length - 1].end,
+    amount: selectedSlots[0].amount * slotCount,
+    currency: selectedSlots[0].currency,
+  };
+}
+
 function listBookings(filters = {}) {
   const user = currentUser();
   const scope = branchScope(user);
@@ -258,7 +296,7 @@ function makeReference() {
   return `PF-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
 }
 
-function createBooking({ facilityId, date, start, customerName, customerEmail, customerPhone, holdId }) {
+function createBooking({ facilityId, date, start, durationMinutes, customerName, customerEmail, customerPhone, holdId }) {
   const user = requireRole(ROLES.CUSTOMER);
   if (!facilityId || !date || !start) throw new ServiceError("Choose a facility, date and available time.");
   const hold = holdId && getState().holds.find((item) => item.id === holdId);
@@ -268,9 +306,24 @@ function createBooking({ facilityId, date, start, customerName, customerEmail, c
   if (hold && (hold.facilityId !== facilityId || hold.date !== date || hold.start !== start)) {
     throw new ServiceError("The slot hold does not match your selected booking.", 409, "HOLD_MISMATCH");
   }
-  const slot = getAvailability({ date, facilityId, ignoreHoldId: hold?.id })[0]?.slots.find((item) => item.start === start);
-  if (!slot) throw new ServiceError("That time is no longer available. Choose another slot.", 409, "SLOT_UNAVAILABLE");
   const facility = getState().facilities.find((item) => item.id === facilityId);
+  if (!facility) throw new ServiceError("Choose a valid facility.", 404, "FACILITY_NOT_FOUND");
+  const range = getAvailableSlotRange({
+    date,
+    facilityId,
+    start,
+    durationMinutes: durationMinutes ?? facility.slotMinutes,
+    ignoreHoldId: hold?.id,
+  });
+  const expectedStartAt = new Date(`${date}T${start}:00`).getTime();
+  const expectedEndAt = new Date(`${date}T${range.end}:00`).getTime();
+  if (hold && (
+    (hold.durationMinutes ?? facility.slotMinutes) !== range.durationMinutes
+    || new Date(hold.startAt).getTime() !== expectedStartAt
+    || new Date(hold.endAt).getTime() !== expectedEndAt
+  )) {
+    throw new ServiceError("The slot hold does not match your selected duration.", 409, "HOLD_MISMATCH");
+  }
   let customer = getState().customers.find((item) => item.userId === user.id);
   if (!customer) {
     customer = {
@@ -283,9 +336,6 @@ function createBooking({ facilityId, date, start, customerName, customerEmail, c
     };
     getState().customers.push(customer);
   }
-  const endDate = new Date(`${date}T${start}:00`);
-  endDate.setMinutes(endDate.getMinutes() + facility.slotMinutes);
-  const end = `${String(endDate.getHours()).padStart(2, "0")}:${String(endDate.getMinutes()).padStart(2, "0")}`;
   const booking = {
     id: crypto.randomUUID(),
     reference: makeReference(),
@@ -295,13 +345,14 @@ function createBooking({ facilityId, date, start, customerName, customerEmail, c
     sportId: facility.sportId,
     date,
     scheduledStart: `${date}T${start}:00`,
-    scheduledEnd: `${date}T${end}:00`,
+    scheduledEnd: `${date}T${range.end}:00`,
+    durationMinutes: range.durationMinutes,
     actualStart: null,
     actualEnd: null,
     status: BOOKING_STATUS.CONFIRMED,
     paymentStatus: PAYMENT_STATUS.PAID,
-    amount: slot.amount,
-    currency: slot.currency,
+    amount: range.amount,
+    currency: range.currency,
     createdAt: new Date().toISOString(),
     source: "online",
   };
@@ -478,22 +529,39 @@ const mockAdapter = {
     createHold: (input) => respond(() => {
       const user = requireRole(ROLES.CUSTOMER);
       if (!input.facilityId || !input.date || !input.start) throw new ServiceError("Choose a facility, date and time to hold.");
-      const slot = getAvailability({ date: input.date, facilityId: input.facilityId })[0]?.slots.find((item) => item.start === input.start);
-      if (!slot) throw new ServiceError("That time is no longer available.", 409, "SLOT_UNAVAILABLE");
       const facility = getState().facilities.find((item) => item.id === input.facilityId);
-      const startAt = new Date(`${input.date}T${slot.start}:00`);
-      const endAt = new Date(`${input.date}T${slot.end}:00`);
+      if (!facility) throw new ServiceError("Choose a valid facility.", 404, "FACILITY_NOT_FOUND");
+      const replacingHold = input.replaceHoldId && getState().holds.find((item) => item.id === input.replaceHoldId);
+      if (input.replaceHoldId && (!replacingHold || replacingHold.userId !== user.id || new Date(replacingHold.expiresAt).getTime() <= Date.now())) {
+        throw new ServiceError("Your slot hold expired. Choose an available time again.", 409, "HOLD_EXPIRED");
+      }
+      if (replacingHold && (replacingHold.facilityId !== input.facilityId || replacingHold.date !== input.date || replacingHold.start !== input.start)) {
+        throw new ServiceError("The slot hold does not match your selected time.", 409, "HOLD_MISMATCH");
+      }
+      const range = getAvailableSlotRange({
+        date: input.date,
+        facilityId: input.facilityId,
+        start: input.start,
+        durationMinutes: input.durationMinutes ?? facility.slotMinutes,
+        ignoreHoldId: replacingHold?.id,
+      });
+      const startAt = new Date(`${input.date}T${input.start}:00`);
+      const endAt = new Date(`${input.date}T${range.end}:00`);
       const hold = {
         id: crypto.randomUUID(),
         facilityId: facility.id,
         branchId: facility.branchId,
         userId: user.id,
         date: input.date,
-        start: slot.start,
+        start: input.start,
+        durationMinutes: range.durationMinutes,
+        amount: range.amount,
+        currency: range.currency,
         startAt: startAt.toISOString(),
         endAt: endAt.toISOString(),
         expiresAt: new Date(Date.now() + AVAILABILITY_HOLD_MINUTES * 60_000).toISOString(),
       };
+      if (replacingHold) getState().holds = getState().holds.filter((item) => item.id !== replacingHold.id);
       getState().holds.push(hold);
       saveState();
       return hold;
@@ -865,6 +933,7 @@ function createBookingForStaff({ facility, customer, input, slot }) {
     date: input.date,
     scheduledStart: `${input.date}T${input.start}:00`,
     scheduledEnd: `${input.date}T${end}:00`,
+    durationMinutes: facility.slotMinutes,
     actualStart: null,
     actualEnd: null,
     status: BOOKING_STATUS.CONFIRMED,

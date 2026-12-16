@@ -21,6 +21,7 @@ export const PAYMENT_STATUS = {
   FAILED: "failed",
 };
 export const AVAILABILITY_HOLD_MINUTES = 5;
+export const MAX_BOOKING_DURATION_MINUTES = 180;
 
 export const ACTIVE_BOOKING_STATUSES = [
   BOOKING_STATUS.PENDING,
