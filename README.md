@@ -86,5 +86,13 @@ enforce branch scope, validate state transitions, and atomically protect
 availability and payment operations. Do not put payment credentials or
 production secrets in this frontend.
 
-The existing Express task-board API and Flask AI stub are retained but are
-independent of the Playfield mock service layer.
+The board currently keeps tasks in the Express process memory; restarting the
+API resets them. The Flask assistant is an integration stub, not a model.
+Connect your preferred on-device model in `ai-service/app.py`.
+
+## QuickCourt API foundation
+
+The FastAPI/PostgreSQL backend foundation and the existing Express API are in
+`backend/`. QuickCourt setup, migrations, authentication endpoints, and tests
+are documented in [`backend/README.md`](backend/README.md). Run the FastAPI
+service separately from the taskboard Express API.
