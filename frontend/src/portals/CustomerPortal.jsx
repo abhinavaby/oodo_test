@@ -261,7 +261,7 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
       });
       setTicket(response.data);
       refresh();
-      notify("Mock booking confirmed. Your digital pass is ready.");
+      notify("Test booking confirmed. Your digital pass is ready.");
       return response.data;
     } finally {
       setSaving(false);
@@ -368,58 +368,74 @@ export default function CustomerPortal({ user, pathname, navigate, notify, onRol
       {modal === "checkout" && selected && (
         <Modal title="One last thing." description="Choose your game plan, then confirm with a simulated test payment." onClose={closeDialog} wide>
           <form className="checkout-layout" ref={checkoutFormRef} onSubmit={(event) => event.preventDefault()}>
-            <div className="checkout-summary"><div className={`checkout-art sport-${selected.facility.sportId}`}><SportGlyph sportId={selected.facility.sportId} /></div><span className="eyebrow">{selected.sport?.name} · {selected.branch?.city}</span><h3>{selected.facility.name}</h3><p><MapPin size={14} /> {selected.branch?.name}</p><p><CalendarDays size={14} /> {formatDate(date, { weekday: "long", day: "numeric", month: "long" })}</p><p><Clock3 size={14} /> {selected.slot.start} – {selectedPlan?.end || selected.slot.end}</p><div className="checkout-line"><span>{selectedPlan ? formatDuration(selectedPlan.durationMinutes) : "Selected duration"}</span><strong>{formatCurrency(selectedPlan?.amount ?? selected.slot.amount, selectedPlan?.currency ?? selected.slot.currency)}</strong></div><div className="checkout-total"><span>Total</span><strong>{formatCurrency(selectedPlan?.amount ?? selected.slot.amount, selectedPlan?.currency ?? selected.slot.currency)}</strong></div></div>
-            <div className="checkout-form">
-              <section className="duration-plan-section" aria-label="Choose a booking duration">
-                <div className="duration-plan-heading"><span className="eyebrow">YOUR GAME PLAN</span><small>Up to 3 hours · start-time rate · consecutive availability</small></div>
-                <div className="duration-plan-grid" role="radiogroup" aria-label="Booking duration">
-                  {durationPlans.map((plan) => {
-                    const isSelected = plan.durationMinutes === selected.durationMinutes;
-                    return (
-                      <PixelCard
-                        key={plan.durationMinutes}
-                        className={`duration-card${isSelected ? " duration-card-selected" : ""}`}
-                        theme="light"
-                        colors={["#dce8c5", "#c5d4ad", "#e7dcc1"]}
-                        glowColor="#b6c997"
-                        gap={7}
-                        pixelSize={2}
-                        speed={24}
-                        revealDuration={500}
-                        spotlight={0.35}
-                        glow={0.3}
-                        opacity={0.55}
-                        fade={0.25}
-                        trigger="hover"
-                        clickPulse={false}
-                        intro={false}
-                        noFocus
-                        radius={13}
-                      >
-                        <button
-                          type="button"
-                          className="duration-plan-option"
-                          role="radio"
-                          aria-checked={isSelected}
-                          disabled={saving}
-                          onClick={() => chooseDuration(plan)}
+            <div className="checkout-content">
+              <div className="checkout-summary">
+                <div className={`checkout-art sport-${selected.facility.sportId}`}><SportGlyph sportId={selected.facility.sportId} /></div>
+                <span className="eyebrow">{selected.sport?.name} · {selected.branch?.city}</span>
+                <h3>{selected.facility.name}</h3>
+                <p><MapPin size={14} /> {selected.branch?.name}</p>
+                <p><CalendarDays size={14} /> {formatDate(date, { weekday: "long", day: "numeric", month: "long" })}</p>
+                <p><Clock3 size={14} /> {selected.slot.start} – {selectedPlan?.end || selected.slot.end}</p>
+                <div className="checkout-line"><span>{selectedPlan ? formatDuration(selectedPlan.durationMinutes) : "Selected duration"}</span><strong>{formatCurrency(selectedPlan?.amount ?? selected.slot.amount, selectedPlan?.currency ?? selected.slot.currency)}</strong></div>
+                <div className="checkout-total"><span>Total</span><strong>{formatCurrency(selectedPlan?.amount ?? selected.slot.amount, selectedPlan?.currency ?? selected.slot.currency)}</strong></div>
+              </div>
+              <div className="checkout-form">
+                <section className="duration-plan-section" aria-label="Choose a booking duration">
+                  <div className="duration-plan-heading"><span className="eyebrow">YOUR GAME PLAN</span><small>Up to 3 hours · start-time rate · consecutive availability</small></div>
+                  <div className="duration-plan-grid" role="radiogroup" aria-label="Booking duration">
+                    {durationPlans.map((plan) => {
+                      const isSelected = plan.durationMinutes === selected.durationMinutes;
+                      return (
+                        <PixelCard
+                          key={plan.durationMinutes}
+                          className={`duration-card${isSelected ? " duration-card-selected" : ""}`}
+                          theme="light"
+                          colors={["#dce8c5", "#c5d4ad", "#e7dcc1"]}
+                          glowColor="#b6c997"
+                          gap={7}
+                          pixelSize={2}
+                          speed={24}
+                          revealDuration={500}
+                          spotlight={0.35}
+                          glow={0.3}
+                          opacity={0.55}
+                          fade={0.25}
+                          trigger="hover"
+                          clickPulse={false}
+                          intro={false}
+                          noFocus
+                          radius={13}
                         >
-                          <span className="duration-plan-top"><Clock3 size={15} /><strong>{formatDuration(plan.durationMinutes)}</strong></span>
-                          <span className="duration-plan-price">{formatCurrency(plan.amount, plan.currency)}</span>
-                          <span className="duration-plan-caption">{plan.slotCount} consecutive {plan.slotCount === 1 ? "slot" : "slots"}</span>
-                        </button>
-                      </PixelCard>
-                    );
-                  })}
-                </div>
-                {!durationPlans.length && <p className="duration-plan-empty">No consecutive duration plans are available for this start time.</p>}
-              </section>
-              <p className="eyebrow">PLAYER DETAILS</p>
-              <FormField label="Name"><input name="customerName" defaultValue={user.name} required /></FormField>
-              <FormField label="Email"><input name="customerEmail" type="email" defaultValue={user.email} required /></FormField>
-              <FormField label="Phone"><input name="customerPhone" defaultValue="+91 " required minLength={8} /></FormField>
-              <div className="mock-payment-note"><ShieldCheck size={16} /><span><strong>DEVELOPMENT MOCK PAYMENT</strong><small>This confirms a test booking only. No card is charged and no payment credentials are collected.</small></span></div>
-              <div className="checkout-slide-region"><SlideCommit className="checkout-slide-control" label="Slide to confirm test booking" doneLabel="Confirmed" errorLabel="Please try again" trackColor="#e8e7dc" handleColor="#244b38" successColor="#c6d1a6" dangerColor="#c96459" width={280} height={56} radius={28} disabled={saving || !selectedPlan} onConfirm={completeBooking} onDone={showTicketAfterConfirmation} onError={reportCheckoutError} /><small className="checkout-terms">This demo does not charge a payment method.</small></div>
+                          <button
+                            type="button"
+                            className="duration-plan-option"
+                            role="radio"
+                            aria-checked={isSelected}
+                            disabled={saving}
+                            onClick={() => chooseDuration(plan)}
+                          >
+                            <span className="duration-plan-top"><Clock3 size={15} /><strong>{formatDuration(plan.durationMinutes)}</strong></span>
+                            <span className="duration-plan-price">{formatCurrency(plan.amount, plan.currency)}</span>
+                            <span className="duration-plan-caption">{plan.slotCount} consecutive {plan.slotCount === 1 ? "slot" : "slots"}</span>
+                          </button>
+                        </PixelCard>
+                      );
+                    })}
+                  </div>
+                  {!durationPlans.length && <p className="duration-plan-empty">No consecutive duration plans are available for this start time.</p>}
+                </section>
+                <p className="eyebrow">PLAYER DETAILS</p>
+                <FormField label="Name"><input name="customerName" defaultValue={user.name} required /></FormField>
+                <FormField label="Email"><input name="customerEmail" type="email" defaultValue={user.email} required /></FormField>
+                <FormField label="Phone"><input name="customerPhone" defaultValue="+91 " required minLength={8} /></FormField>
+                <div className="mock-payment-note"><ShieldCheck size={16} /><span><strong>DEVELOPMENT MOCK PAYMENT</strong><small>This confirms a test booking only. No card is charged and no payment credentials are collected.</small></span></div>
+              </div>
+            </div>
+            <div className="checkout-actions">
+              <div className="checkout-slide-region">
+                <SlideCommit className="checkout-slide-control" label="Slide to confirm test booking" doneLabel="Confirmed" errorLabel="Please try again" trackColor="#e8e7dc" handleColor="#244b38" successColor="#c6d1a6" dangerColor="#c96459" width={280} height={56} radius={28} disabled={saving || !selectedPlan} onConfirm={completeBooking} onDone={showTicketAfterConfirmation} onError={reportCheckoutError} />
+                <small className="checkout-terms">This demo does not charge a payment method.</small>
+              </div>
             </div>
           </form>
         </Modal>
